@@ -1,0 +1,203 @@
+package com.eticadev.activities;
+
+import com.eticadev.activities.port.ActivityGenerationPort;
+import com.eticadev.activities.port.ActivityGenerationPort.ContextType;
+import com.eticadev.activities.port.ActivityGenerationPort.GameType;
+import com.eticadev.activities.port.ActivityGenerationPort.GenerationDraft;
+import com.eticadev.activities.port.ActivityGenerationPort.GenerationRequest;
+import com.eticadev.activities.port.GenerationException;
+import com.eticadev.common.ApiException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Reutiliza variantes validadas; si no existe, pide un borrador al puerto interno,
+ * valida forma y significado, y persiste contenido publico y claves separadas.
+ * Ninguna llamada aqui decide XP, energia ni desbloqueos.
+ */
+@Service
+public class VariantService {
+
+    private static final int SCHEMA_VERSION = 1;
+    private static final String LOCALE = "es-MX";
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+    private final ActivityGenerationPort generator;
+
+    public VariantService(JdbcTemplate jdbc, ObjectMapper json, ActivityGenerationPort generator) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.generator = generator;
+    }
+
+    public record Variant(UUID id, GameType gameType, String publicContentJson, String answerKeyJson,
+                          List<UUID> sourceVersionIds) {
+    }
+
+    @Transactional
+    public Variant obtener(ContextType contexto, GameType juego, UUID scopeId,
+                           List<UUID> versionesFuente, int items) {
+        List<UUID> fuentes = new ArrayList<>(new LinkedHashSet<>(versionesFuente));
+        Variant reutilizable = buscarValida(contexto, juego, scopeId, fuentes);
+        if (reutilizable != null) {
+            return reutilizable;
+        }
+
+        GenerationRequest peticion = new GenerationRequest(contexto, juego, fuentes,
+                contenidoAprobado(fuentes), items, LOCALE, SCHEMA_VERSION);
+        GenerationDraft borrador;
+        try {
+            borrador = generator.generate(peticion);
+        } catch (GenerationException ex) {
+            throw noDisponible(ex);
+        } catch (RuntimeException ex) {
+            throw noDisponible(ex);
+        }
+        validar(borrador, peticion);
+
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO variantes_actividad (id, contexto_tipo, leccion_id, nivel_id, tipo_juego, "
+                        + "contenido, claves_respuesta, version_esquema, validada, fecha_validacion, "
+                        + "validador_por, activa) VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), "
+                        + "?, true, now(), 'spring-boot', true)",
+                id, contexto(contexto), contexto == ContextType.LECCION ? scopeId : null,
+                contexto == ContextType.DESAFIO_NIVEL ? scopeId : null,
+                juego.name().equals("SOPA") ? "sopa_letras" : juego.name().toLowerCase(),
+                borrador.publicContentJson(), borrador.answerKeyJson(), borrador.schemaVersion());
+        for (UUID version : fuentes) {
+            jdbc.update("INSERT INTO variantes_fuentes (variante_id, version_leccion_id) VALUES (?, ?)",
+                    id, version);
+        }
+        return new Variant(id, juego, borrador.publicContentJson(), borrador.answerKeyJson(), fuentes);
+    }
+
+    private Variant buscarValida(ContextType contexto, GameType juego, UUID scopeId, List<UUID> fuentes) {
+        List<Map<String, Object>> filas = jdbc.queryForList("""
+                SELECT id, contenido::text AS contenido FROM variantes_actividad
+                WHERE validada AND activa AND contexto_tipo = ? AND tipo_juego = ?
+                """, contexto(contexto), juego.name().equals("SOPA") ? "sopa_letras" : juego.name().toLowerCase());
+        for (Map<String, Object> fila : filas) {
+            UUID id = (UUID) fila.get("id");
+            if (scopeId != null) {
+                UUID guardado = jdbc.queryForObject("""
+                        SELECT COALESCE(leccion_id, nivel_id) FROM variantes_actividad WHERE id = ?
+                        """, UUID.class, id);
+                if (!scopeId.equals(guardado)) {
+                    continue;
+                }
+            }
+            Set<UUID> guardadas = new HashSet<>(jdbc.queryForList(
+                    "SELECT version_leccion_id FROM variantes_fuentes WHERE variante_id = ?", UUID.class, id));
+            if (guardadas.equals(new HashSet<>(fuentes))) {
+                // La clave de respuesta existe en BD pero nunca se expone en este DTO publico.
+                String claves = jdbc.queryForObject(
+                        "SELECT claves_respuesta::text FROM variantes_actividad WHERE id = ?", String.class, id);
+                return new Variant(id, juego, (String) fila.get("contenido"), claves, fuentes);
+            }
+        }
+        return null;
+    }
+
+    private List<String> contenidoAprobado(List<UUID> versiones) {
+        List<String> fragmentos = new ArrayList<>();
+        for (UUID version : versiones) {
+            Map<String, Object> fila = jdbc.queryForMap("""
+                    SELECT concepto->'pantalla'->>'texto' AS concepto,
+                           ejemplo->'pantalla'->>'texto' AS ejemplo,
+                           puntos_clave->'pantalla'->>'texto' AS reflexion
+                    FROM versiones_leccion WHERE id = ?
+                    """, version);
+            fragmentos.add(String.valueOf(fila.get("concepto")));
+            fragmentos.add(String.valueOf(fila.get("ejemplo")));
+            fragmentos.add(String.valueOf(fila.get("reflexion")));
+        }
+        return fragmentos;
+    }
+
+    private void validar(GenerationDraft borrador, GenerationRequest peticion) {
+        if (borrador == null || borrador.publicContentJson() == null || borrador.answerKeyJson() == null
+                || borrador.sourceVersionIds() == null) {
+            throw noDisponible(null);
+        }
+        try {
+            JsonNode publico = json.readTree(borrador.publicContentJson());
+            JsonNode claves = json.readTree(borrador.answerKeyJson());
+            if (publico == null || claves == null || !publico.isObject() || !claves.isObject()) {
+                throw noDisponible(null);
+            }
+            // La clave de respuesta jamás puede viajar en el contenido publico.
+            if (publico.toString().contains("correctIndex") || publico.toString().contains("answerKey")) {
+                throw noDisponible(null);
+            }
+            int esperados = peticion.itemCount();
+            switch (peticion.gameType()) {
+                case QUIZ -> {
+                    JsonNode preguntas = publico.get("questions");
+                    if (preguntas == null || !preguntas.isArray() || preguntas.size() != esperados) {
+                        throw noDisponible(null);
+                    }
+                    for (JsonNode pregunta : preguntas) {
+                        JsonNode opciones = pregunta.get("options");
+                        if (pregunta.get("prompt") == null || opciones == null
+                                || !opciones.isArray() || opciones.size() < 2) {
+                            throw noDisponible(null);
+                        }
+                    }
+                }
+                case SOPA, AHORCADO -> {
+                    String campo = peticion.gameType() == GameType.SOPA ? "words" : "terms";
+                    JsonNode terminos = publico.get(campo);
+                    if (terminos == null || !terminos.isArray() || terminos.size() != esperados) {
+                        throw noDisponible(null);
+                    }
+                    Set<String> vistos = new HashSet<>();
+                    for (JsonNode termino : terminos) {
+                        String valor = termino.path("word").asText(termino.path("term").asText());
+                        String pista = termino.path("hint").asText();
+                        if (valor.length() < 3 || pista.isBlank() || pista.equalsIgnoreCase(valor)
+                                || !vistos.add(valor.toUpperCase())) {
+                            throw noDisponible(null);
+                        }
+                    }
+                }
+            }
+            if (!new HashSet<>(borrador.sourceVersionIds()).equals(new HashSet<>(peticion.contentVersionIds()))) {
+                throw noDisponible(null);
+            }
+            if (borrador.schemaVersion() < 1) {
+                throw noDisponible(null);
+            }
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (JsonProcessingException | RuntimeException ex) {
+            throw noDisponible(ex);
+        }
+    }
+
+    private ApiException noDisponible(Exception causa) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "GENERATION_UNAVAILABLE",
+                "La actividad no está disponible en este momento.");
+    }
+
+    private String contexto(ContextType contexto) {
+        return switch (contexto) {
+            case LECCION -> "leccion";
+            case DESAFIO_NIVEL -> "desafio_nivel";
+            case REPASO -> "repaso";
+        };
+    }
+}
