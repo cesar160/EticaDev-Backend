@@ -1,0 +1,14 @@
+# Configuración Flyway para la aplicación Spring Boot del Integrante 3.
+# Activar con --spring.profiles.active=db. Sin credenciales ni secretos en el archivo.
+spring:
+  datasource:
+    url: ${ETICADEV_DB_URL:jdbc:postgresql://localhost:5432/eticadev}
+    username: ${ETICADEV_DB_USER:eticadev}
+    password: ${ETICADEV_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    clean-disabled: true

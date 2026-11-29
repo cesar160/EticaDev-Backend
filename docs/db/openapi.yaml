@@ -1,0 +1,2815 @@
+openapi: 3.1.0
+info:
+  title: ÉticaDev — API completa Android, Web y Backend
+  version: 1.0.0-draft
+  summary: Contrato público propuesto para Spring Boot, React Native y Next.js
+  description: 'Contrato de diseño, NO endpoints implementados. Basado en las pantallas Figma móvil, el
+    modelo lógico DBML v5 y acuerdos de ÉticaDev. Clientes: Android React Native/Expo y Next.js por BFF.
+    Única base PostgreSQL, generación de actividades mediante Groq exclusivamente desde Spring Boot. Solo
+    usuario final; se excluyen iOS, tablet, recuperación de contraseñas y APIs públicas de administración/docencia.
+    No poner claves de Groq, hashes, respuestas correctas, secretos de sesión ni datos personales en respuestas
+    públicas. Para Web, el servidor BFF Next.js guarda los tokens en el servidor y gestiona cookies seguras
+    HttpOnly; el JS del navegador no recibe refresh tokens.'
+servers:
+- url: /api/v1
+  description: API Spring Boot; prefijo de versión
+security:
+- bearerAuth: []
+tags:
+- name: Sistema
+  description: Reglas públicas de aprendizaje de solo lectura.
+- name: Autenticación
+  description: Identidad y sesiones multiplataforma.
+- name: Usuarios
+  description: Cuenta y cambios permitidos en el perfil.
+- name: Documentos legales
+  description: Versiones publicadas, sin exponer borradores.
+- name: Privacidad
+  description: Evidencias de aviso y consentimientos por finalidad.
+- name: Derechos ARCO
+  description: Seguimiento y solicitudes verificadas, sin panel público administrativo.
+- name: Inicio
+  description: Home personalizado para Android y Web.
+- name: Niveles y lecciones
+  description: Cuatro niveles, dieciséis lecciones y versiones inmutables.
+- name: Evaluaciones
+  description: Actividades finales y desafíos de nivel corregidos en el backend.
+- name: Juegos de repaso
+  description: Quiz, sopa de letras y ahorcado sin consumir energía.
+- name: Progreso y energía
+  description: Progreso secuencial y regeneración bajo demanda.
+- name: XP e insignias
+  description: Recompensas no duplicadas y colección de 10 insignias.
+x-pending-decisions:
+- id: PD-01
+  topic: Unicidad del XP de repaso
+  proposal: Primer éxito por tipo de juego + modo + nivel; pendiente de aprobación del equipo
+- id: PD-02
+  topic: Plazos ARCO/retención
+  proposal: Definir según legislación aplicable, responsable, bloqueos y backups reales; sin plazo fijo
+    inventado
+- id: PD-03
+  topic: Duración de sesiones y evaluaciones
+  proposal: 15 min de access token y máximo 7 días de refresh son propuestas; TTL de evaluaciones/juegos
+    se configura en servidor
+- id: PD-04
+  topic: Canal de otros derechos ARCO
+  proposal: Contacto verificado hasta que exista vista diseñada; endpoint en fase FUTURE_IN_APP_FORM
+paths:
+  /app/rules:
+    get:
+      tags:
+      - Sistema
+      summary: Obtener reglas de evaluación, energía y recompensas
+      operationId: getLearningRules
+      description: Reglas vigentes para pintar las etiquetas de Figma. Nunca confiar en valores enviados
+        de nuevo por el cliente.
+      security: []
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningRules'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /legal/documents/current:
+    get:
+      tags:
+      - Documentos legales
+      summary: Leer la versión publicada actual de Términos o Aviso de Privacidad
+      operationId: getCurrentLegalDocument
+      description: Solo documentos publicados; rechazar documentos en estado borrador. No equiparar lectura
+        del aviso con consentimiento.
+      security: []
+      parameters:
+      - name: type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - TERMS
+          - PRIVACY_NOTICE
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /legal/documents/{documentId}:
+    get:
+      tags:
+      - Documentos legales
+      summary: Leer una versión histórica publicada de documento legal
+      operationId: getPublishedLegalDocumentById
+      description: La consulta pública devuelve únicamente versiones publicadas, necesarias para trazabilidad
+        de aceptación.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/documentId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocument'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/register:
+    post:
+      tags:
+      - Autenticación
+      summary: Registrar usuario final con términos y constancia de privacidad
+      operationId: registerUser
+      description: 'POST atómico: usuario + hash Argon2id + aceptación de Términos + lectura del Aviso
+        + decisión de consentimientos opcionales existentes. Sin login automático; correo y edad se bloquean
+        en Perfil. Confirmación de contraseña solo en UI.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Usuario Ejemplo
+              email: usuario@ejemplo.com
+              age: 20
+              password: EjemploSeguro2026!
+              legal:
+                termsVersionId: 550e8400-e29b-41d4-a716-446655440000
+                termsAccepted: true
+                privacyNoticeVersionId: 550e8400-e29b-41d4-a716-446655440001
+                privacyNoticeAcknowledged: true
+                optionalConsents: []
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/login:
+    post:
+      tags:
+      - Autenticación
+      summary: Iniciar sesión mediante correo y contraseña
+      operationId: login
+      description: Errores genéricos, sin enumerar correos registrados; rechazar cuentas restringidas/bloqueadas.
+        El BFF web maneja las credenciales y nunca envía refresh token al navegador.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/refresh:
+    post:
+      tags:
+      - Autenticación
+      summary: Rotar refresh token y emitir nuevo acceso
+      operationId: refreshSession
+      description: 'Token opaco de un solo uso: almacenar solo hash en tabla sesiones_autenticacion propuesta.
+        Revocar token previo y detectar reutilización; coordinar renovaciones concurrentes.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/logout:
+    post:
+      tags:
+      - Autenticación
+      summary: Revocar sesión actual
+      operationId: logout
+      description: 'Idempotente por sesión; Web: Next BFF también borra la cookie HttpOnly, Android borra
+        almacenamiento seguro.'
+      responses:
+        '204':
+          description: Operación completada sin cuerpo
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /users/me:
+    get:
+      tags:
+      - Usuarios
+      summary: Consultar mi perfil
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - Usuarios
+      summary: Actualizar solo el nombre
+      operationId: updateMyName
+      description: No se permite editar correo electrónico ni edad directamente en Perfil. Correcciones
+        por procedimiento ARCO separado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNameRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/password:
+    put:
+      tags:
+      - Usuarios
+      summary: Cambiar contraseña con contraseña actual
+      operationId: changeMyPassword
+      description: Verificar hash de contraseña actual, crear nuevo hash Argon2id y revocar todas las
+        sesiones. La confirmación nueva es UI, no persistir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Operación completada sin cuerpo
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /users/me/deletion-request:
+    post:
+      tags:
+      - Usuarios
+      summary: Solicitar cancelación de cuenta desde Perfil
+      operationId: requestAccountDeletion
+      description: Valida contraseña y confirmación; registra solicitudes_arco con origen eliminar_cuenta_perfil.
+        Responder folio antes de restringir acceso. No prometer 30 días de retención ni eliminar inmediatamente
+        sin análisis legal. Contenidos generales no se borran.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletionRequest'
+      responses:
+        '202':
+          description: Solicitud recibida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /users/me/privacy/records:
+    get:
+      tags:
+      - Privacidad
+      summary: Consultar constancias propias de avisos y consentimientos
+      operationId: listMyPrivacyRecords
+      description: Registro minimizado; no permite consultar evidencias de otros usuarios.
+      parameters:
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PrivacyRecord'
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/consents:
+    get:
+      tags:
+      - Privacidad
+      summary: Consultar finalidades de consentimiento configuradas
+      operationId: listMyConsents
+      description: En el MVP, si no existen finalidades opcionales, devuelve items=[]; NO crear marketing
+        o publicidad ficticios.
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConsentStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/consents/{purposeKey}:
+    put:
+      tags:
+      - Privacidad
+      summary: Otorgar, rechazar o revocar consentimiento opcional
+      operationId: decideMyConsent
+      description: Disponible solo para finalidades definidas/publicadas en el Aviso y que requieran consentimiento
+        específico. Idempotencia y estado vigente desde historial de eventos; no confundir con aceptación
+        de términos.
+      x-implementation-phase: FUTURE_OPTIONAL_PURPOSES
+      parameters:
+      - name: purposeKey
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentDecisionRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /arco/requests:
+    post:
+      tags:
+      - Derechos ARCO
+      summary: Abrir solicitud ARCO desde cuenta autenticada
+      operationId: createMyArcoRequest
+      description: Figma actual no incluye formulario ARCO salvo cancelación en Perfil; hasta diseñarlo,
+        usar canal externo verificado. En peticiones de rectificación, datos/evidencias se gestionan por
+        canal seguro, NO campo de texto libre público en la tabla.
+      x-implementation-phase: FUTURE_IN_APP_FORM
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArcoRequestCreate'
+      responses:
+        '202':
+          description: Solicitud recibida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArcoReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags:
+      - Derechos ARCO
+      summary: Consultar solicitudes ARCO asociadas a mi cuenta
+      operationId: listMyArcoRequests
+      description: Solo mientras la cuenta siga autenticable. Tras cancelación, el seguimiento se atiende
+        mediante canal verificado; no exponer estado públicamente solo por folio.
+      parameters:
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArcoList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /arco/requests/{requestId}:
+    get:
+      tags:
+      - Derechos ARCO
+      summary: Consultar estado de una solicitud ARCO propia
+      operationId: getMyArcoRequest
+      parameters:
+      - $ref: '#/components/parameters/requestId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArcoReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /home:
+    get:
+      tags:
+      - Inicio
+      summary: Obtener panel principal del usuario autenticado
+      operationId: getHome
+      description: 'Datos agregados calculados en servidor: nombre, XP, insignias, última triple insignia,
+        energía y siguiente lección desbloqueada. La lista recentBadges es de máximo 3.'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /levels:
+    get:
+      tags:
+      - Niveles y lecciones
+      summary: Obtener los cuatro niveles con progreso y bloqueo
+      operationId: listLevels
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LevelList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /levels/{levelId}:
+    get:
+      tags:
+      - Niveles y lecciones
+      summary: Obtener lecciones y desafío del nivel
+      operationId: getLevelDetail
+      description: Cuatro lecciones ordenadas; estado y challenge.available calculados en servidor. Desafío
+        habilitado tras aprobar las cuatro lecciones del mismo nivel.
+      parameters:
+      - $ref: '#/components/parameters/levelId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LevelDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /lessons/{lessonId}:
+    get:
+      tags:
+      - Niveles y lecciones
+      summary: Obtener lección publicada y sus tres secciones
+      operationId: getLesson
+      description: Concepto, ejemplo y puntos clave provienen de versiones_leccion vigente; devolver versión
+        sin sobrescribir intentos históricos. No devolver contenido bloqueado sin autorización.
+      parameters:
+      - $ref: '#/components/parameters/lessonId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /lessons/{lessonId}/assessment-session:
+    post:
+      tags:
+      - Evaluaciones
+      summary: Preparar evaluación de una lección habilitada
+      operationId: prepareLessonAssessment
+      description: Devuelve variante validada generada/reutilizada con Groq a partir de versión vigente;
+        5 ejercicios y mínimo 4. No devuelve claves correctas. Requiere energía positiva para iniciar,
+        aunque el éxito cueste 0; token firmado de uso único ligado a usuario y variante.
+      parameters:
+      - $ref: '#/components/parameters/lessonId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /levels/{levelId}/challenge-session:
+    post:
+      tags:
+      - Evaluaciones
+      summary: Preparar desafío integrador desbloqueado
+      operationId: prepareLevelChallenge
+      description: Solo después de completar las cuatro lecciones; desafío QUIZ de 8 preguntas, aprobar
+        desde 6. Variante de la versión vigente de las cuatro lecciones; contenido se reutiliza validado.
+        No devuelve respuestas correctas.
+      parameters:
+      - $ref: '#/components/parameters/levelId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /evaluations/submit:
+    post:
+      tags:
+      - Evaluaciones
+      summary: Calificar y cerrar un intento de evaluación
+      operationId: submitAssessment
+      description: 'Transacción atómica: consume token jti una sola vez, valida respuestas en servidor,
+        persiste intento original/versiones, descuenta 1 energía SOLO en fracaso, concede XP/insignias
+        solo la primera aprobación, actualiza progreso secuencial. Mismo Idempotency-Key devuelve resultado
+        previo.'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentSubmission'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /evaluations/attempts:
+    get:
+      tags:
+      - Evaluaciones
+      summary: Consultar historial propio de intentos
+      operationId: listMyAttempts
+      description: Solo intentos del usuario autenticado. No exponer claves correctas ni respuestas de
+        terceros.
+      parameters:
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /evaluations/attempts/{attemptId}:
+    get:
+      tags:
+      - Evaluaciones
+      summary: Consultar resultado de un intento propio
+      operationId: getMyAttempt
+      parameters:
+      - $ref: '#/components/parameters/attemptId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/me/progress:
+    get:
+      tags:
+      - Progreso y energía
+      summary: Consultar avance general de niveles y lecciones
+      operationId: getMyProgress
+      description: Incluye aprobaciones persistentes. Las actualizaciones de contenido jamás reinician
+        progreso, XP ni insignias.
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/energy:
+    get:
+      tags:
+      - Progreso y energía
+      summary: Consultar saldo de energía y próxima recarga
+      operationId: getMyEnergy
+      description: Recalcular lazy con hora de Spring Boot/PostgreSQL; +1 cada 6 horas hasta 4, sin cron
+        continuo. El cliente solo calcula visualización de cuenta regresiva a partir de serverTime.
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/xp/events:
+    get:
+      tags:
+      - XP e insignias
+      summary: Consultar historial de XP
+      operationId: listMyXpEvents
+      description: Solo lectura. XP se calcula desde eventos_xp; no exponer endpoint para otorgar XP desde
+        el cliente.
+      parameters:
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/XpEventList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /badges:
+    get:
+      tags:
+      - XP e insignias
+      summary: Consultar las diez insignias con estado del usuario
+      operationId: listBadges
+      description: Diez insignias previstas; incluir earnedAt y estado bloqueado/obtenido. En Home se
+        usan solo las 3 obtenidas más recientes.
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /badges/{badgeId}:
+    get:
+      tags:
+      - XP e insignias
+      summary: Consultar detalle y criterio de una insignia
+      operationId: getBadge
+      parameters:
+      - $ref: '#/components/parameters/badgeId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Badge'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /games/options:
+    get:
+      tags:
+      - Juegos de repaso
+      summary: Consultar juegos y modos de repaso disponibles
+      operationId: getReviewGameOptions
+      description: General o por nivel, solo con lecciones completadas. Sin energía; si no hay lecciones
+        disponibles, generalAvailable=false y levels vacíos.
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameOptions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /games/sessions:
+    post:
+      tags:
+      - Juegos de repaso
+      summary: Iniciar sesión de repaso validada
+      operationId: startReviewGame
+      description: Genera o reutiliza variante de Groq sin PII. Repaso no descuenta energía. LEVEL requiere
+        levelId habilitado; quiz 5 (4 correctas), sopa 6 palabras, ahorcado 5 palabras (4 resueltas).
+        Un estado pendiente y expiración controlados por servidor.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameStartRequest'
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /games/sessions/{sessionId}:
+    get:
+      tags:
+      - Juegos de repaso
+      summary: Consultar partida propia y estado persistido
+      operationId: getReviewGameSession
+      parameters:
+      - $ref: '#/components/parameters/sessionId'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /games/sessions/{sessionId}/actions:
+    post:
+      tags:
+      - Juegos de repaso
+      summary: Registrar acción de juego y evaluar progreso
+      operationId: submitReviewGameAction
+      description: QUIZ_CHOICE, WORD_FOUND o LETTER_GUESS según juego. Spring Boot valida la jugada, reloj
+        y soluciones; al terminar otorga como máximo +20 XP por primera victoria del mismo tipo/ámbito
+        (propuesta de unicidad sujeta a aprobación). No confiar en conteo cliente, no gastar energía.
+        Evitar replays mediante acción idempotente/estado transaccional.
+      parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameActionRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /games/sessions/{sessionId}/abandon:
+    post:
+      tags:
+      - Juegos de repaso
+      summary: Abandonar la partida sin XP
+      operationId: abandonReviewGame
+      description: No asigna energía ni XP. Si ya terminó, no cambiar resultado.
+      parameters:
+      - $ref: '#/components/parameters/sessionId'
+      responses:
+        '204':
+          description: Operación completada sin cuerpo
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/me/games/sessions:
+    get:
+      tags:
+      - Juegos de repaso
+      summary: Consultar sesiones de repaso propias
+      operationId: listMyReviewGameSessions
+      description: Solo sesiones activas o historial retenido según política del servicio; resultados
+        con recompensa no deben perder su procedencia.
+      parameters:
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameSessionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access JWT de corta vida; para web se usa mediante BFF de Next.js.
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: La solicitud no es válida.
+        requestId:
+          type: string
+          example: req_6daeb1
+        details:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - field
+            - reason
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+    User:
+      type: object
+      additionalProperties: false
+      description: Perfil propio sin password_hash, secretos ni identificadores de otras cuentas.
+      required:
+      - id
+      - name
+      - email
+      - age
+      - accountStatus
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        age:
+          type: integer
+          minimum: 18
+        accountStatus:
+          type: string
+          enum:
+          - ACTIVE
+          - RESTRICTED
+          - BLOCKED
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    RegisterLegal:
+      type: object
+      additionalProperties: false
+      required:
+      - termsVersionId
+      - termsAccepted
+      - privacyNoticeVersionId
+      - privacyNoticeAcknowledged
+      properties:
+        termsVersionId:
+          type: string
+          format: uuid
+        termsAccepted:
+          type: boolean
+          const: true
+        privacyNoticeVersionId:
+          type: string
+          format: uuid
+        privacyNoticeAcknowledged:
+          type: boolean
+          const: true
+          description: Evidencia de lectura, no autorización genérica para toda finalidad.
+        optionalConsents:
+          type: array
+          items:
+            $ref: '#/components/schemas/OptionalConsentDecision'
+          description: Lista vacía en MVP sin finalidades adicionales declaradas.
+          default: []
+    OptionalConsentDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - purposeKey
+      - granted
+      properties:
+        purposeKey:
+          type: string
+          maxLength: 80
+        granted:
+          type: boolean
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - age
+      - password
+      - legal
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        age:
+          type: integer
+          minimum: 18
+          maximum: 120
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+        legal:
+          $ref: '#/components/schemas/RegisterLegal'
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          minLength: 32
+          writeOnly: true
+    AuthResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - accessToken
+      - refreshToken
+      - tokenType
+      - expiresInSeconds
+      - user
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+          description: Token opaco rotatorio. En la web solo lo recibe el BFF, nunca el navegador.
+        tokenType:
+          type: string
+          const: Bearer
+        expiresInSeconds:
+          type: integer
+          example: 900
+        user:
+          $ref: '#/components/schemas/User'
+    UpdateNameRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - currentPassword
+      - newPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+    DeletionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - currentPassword
+      - acknowledgedConsequences
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        acknowledgedConsequences:
+          type: boolean
+          const: true
+    DeletionReceipt:
+      type: object
+      additionalProperties: false
+      required:
+      - requestId
+      - folio
+      - status
+      - receivedAt
+      - message
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        folio:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - RECEIVED
+        receivedAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+        trackingInstructions:
+          type: string
+          description: Canal verificado, sin exponer públicamente el estado por folio.
+    LegalDocument:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - version
+      - title
+      - content
+      - sha256
+      - publishedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - TERMS
+          - PRIVACY_NOTICE
+        version:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+          description: Texto íntegro publicado; puede ser Markdown plano sanitizado.
+        sha256:
+          type: string
+          pattern: ^[a-fA-F0-9]{64}$
+        publishedAt:
+          type: string
+          format: date-time
+    PrivacyRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - documentVersionId
+      - type
+      - occurredAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentVersionId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - NOTICE_PRESENTED
+          - NOTICE_READ_ACKNOWLEDGED
+          - CONSENT_GRANTED
+          - CONSENT_REJECTED
+          - CONSENT_REVOKED
+        purposeKey:
+          type:
+          - string
+          - 'null'
+        occurredAt:
+          type: string
+          format: date-time
+    ConsentStatus:
+      type: object
+      additionalProperties: false
+      required:
+      - purposeKey
+      - description
+      - mandatory
+      - granted
+      properties:
+        purposeKey:
+          type: string
+        description:
+          type: string
+        mandatory:
+          type: boolean
+        granted:
+          type: boolean
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ConsentDecisionRequest:
+      type: object
+      additionalProperties: false
+      description: Solo para finalidades opcionales publicadas; rechazar o revocar se registra como evento.
+      required:
+      - granted
+      properties:
+        granted:
+          type: boolean
+    ArcoRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - right
+      properties:
+        right:
+          type: string
+          enum:
+          - ACCESS
+          - RECTIFICATION
+          - CANCELLATION
+          - OBJECTION
+        reasonCode:
+          type: string
+          description: Código predefinido sin datos personales ni documentos adjuntos.
+          maxLength: 60
+    ArcoReceipt:
+      type: object
+      additionalProperties: false
+      required:
+      - requestId
+      - folio
+      - right
+      - status
+      - receivedAt
+      - responseDueAt
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        folio:
+          type: string
+          format: uuid
+        right:
+          type: string
+          enum:
+          - ACCESS
+          - RECTIFICATION
+          - CANCELLATION
+          - OBJECTION
+        status:
+          type: string
+          enum:
+          - RECEIVED
+          - IN_REVIEW
+          - APPROVED
+          - DENIED
+          - BLOCKED
+          - EXECUTED
+          - CLOSED
+        receivedAt:
+          type: string
+          format: date-time
+        responseDueAt:
+          type: string
+          format: date-time
+        executionDueAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolutionCode:
+          type:
+          - string
+          - 'null'
+    ArcoList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArcoReceipt'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    LearningRules:
+      type: object
+      additionalProperties: false
+      description: Backend, no frontend, gobierna puntuaciones y costes. Si cambian las reglas, sube ruleVersion.
+      required:
+      - levels
+      - lessonsPerLevel
+      - lessonAssessment
+      - levelChallenge
+      - reviewQuiz
+      - reviewWordSearch
+      - reviewHangman
+      - energy
+      - rewards
+      - ruleVersion
+      properties:
+        levels:
+          type: integer
+          const: 4
+        lessonsPerLevel:
+          type: integer
+          const: 4
+        lessonAssessment:
+          $ref: '#/components/schemas/ScoringRule'
+        levelChallenge:
+          $ref: '#/components/schemas/ScoringRule'
+        reviewQuiz:
+          $ref: '#/components/schemas/ScoringRule'
+        reviewWordSearch:
+          $ref: '#/components/schemas/ScoringRule'
+        reviewHangman:
+          $ref: '#/components/schemas/ScoringRule'
+        energy:
+          $ref: '#/components/schemas/EnergyRules'
+        rewards:
+          $ref: '#/components/schemas/RewardRules'
+        ruleVersion:
+          type: string
+    ScoringRule:
+      type: object
+      additionalProperties: false
+      required:
+      - totalItems
+      - minCorrect
+      properties:
+        totalItems:
+          type: integer
+          minimum: 1
+        minCorrect:
+          type: integer
+          minimum: 1
+    EnergyRules:
+      type: object
+      additionalProperties: false
+      required:
+      - max
+      - regenerateOneEverySeconds
+      - failureCost
+      - successCost
+      - reviewCost
+      - requiresPositiveEnergyToStartAssessment
+      properties:
+        max:
+          type: integer
+          const: 4
+        regenerateOneEverySeconds:
+          type: integer
+          const: 21600
+        failureCost:
+          type: integer
+          const: 1
+        successCost:
+          type: integer
+          const: 0
+        reviewCost:
+          type: integer
+          const: 0
+        requiresPositiveEnergyToStartAssessment:
+          type: boolean
+    RewardRules:
+      type: object
+      additionalProperties: false
+      required:
+      - lessonFirstPassXp
+      - challengeFirstPassXp
+      - reviewFirstWinXp
+      - reviewUniquenessScope
+      properties:
+        lessonFirstPassXp:
+          type: integer
+          const: 100
+        challengeFirstPassXp:
+          type: integer
+          const: 200
+        reviewFirstWinXp:
+          type: integer
+          const: 20
+        reviewUniquenessScope:
+          type: string
+          description: Propuesta de unicidad por tipo+modo+nivel, sujeta a cierre del equipo.
+          enum:
+          - GAME_TYPE_AND_SCOPE
+    EnergyStatus:
+      type: object
+      additionalProperties: false
+      required:
+      - current
+      - maximum
+      - regenerateOneEverySeconds
+      - serverTime
+      properties:
+        current:
+          type: integer
+          minimum: 0
+          maximum: 4
+        maximum:
+          type: integer
+          const: 4
+        nextRechargeAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        regenerateOneEverySeconds:
+          type: integer
+          const: 21600
+        serverTime:
+          type: string
+          format: date-time
+    XpSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - totalXp
+      - earnedBadgeCount
+      - lessonsCompleted
+      properties:
+        totalXp:
+          type: integer
+          minimum: 0
+        earnedBadgeCount:
+          type: integer
+          minimum: 0
+        lessonsCompleted:
+          type: integer
+          minimum: 0
+          maximum: 16
+    Badge:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - description
+      - position
+      - earned
+      - unlockCondition
+      properties:
+        id:
+          type: string
+          maxLength: 32
+        name:
+          type: string
+        description:
+          type: string
+        iconKey:
+          type:
+          - string
+          - 'null'
+        position:
+          type: integer
+        earned:
+          type: boolean
+        earnedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        unlockCondition:
+          type: string
+    BadgeList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - earnedCount
+      - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Badge'
+          maxItems: 10
+        earnedCount:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          const: 10
+    XpEvent:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - reason
+      - amount
+      - earnedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        amount:
+          type: integer
+        earnedAt:
+          type: string
+          format: date-time
+    XpEventList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/XpEvent'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    LevelStatus:
+      type: string
+      enum:
+      - LOCKED
+      - AVAILABLE
+      - COMPLETED
+    LessonStatus:
+      type: string
+      enum:
+      - LOCKED
+      - AVAILABLE
+      - COMPLETED
+    LessonSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - levelId
+      - position
+      - title
+      - status
+      - estimatedMinutes
+      - activityType
+      - firstPassXp
+      properties:
+        id:
+          type: string
+          format: uuid
+        levelId:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 1
+          maximum: 4
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/LessonStatus'
+        estimatedMinutes:
+          type: integer
+          minimum: 1
+        activityType:
+          type: string
+          enum:
+          - QUIZ
+          - WORD_SEARCH
+          - HANGMAN
+        firstPassXp:
+          type: integer
+          const: 100
+    LevelSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - order
+      - title
+      - description
+      - status
+      - completedLessons
+      - totalLessons
+      - completionPercent
+      properties:
+        id:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+          maximum: 4
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/LevelStatus'
+        completedLessons:
+          type: integer
+          minimum: 0
+          maximum: 4
+        totalLessons:
+          type: integer
+          const: 4
+        completionPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+    ChallengeSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - available
+      - completed
+      - totalQuestions
+      - minCorrect
+      - firstPassXp
+      properties:
+        available:
+          type: boolean
+        completed:
+          type: boolean
+        totalQuestions:
+          type: integer
+          const: 8
+        minCorrect:
+          type: integer
+          const: 6
+        firstPassXp:
+          type: integer
+          const: 200
+        rewardBadgeId:
+          type:
+          - string
+          - 'null'
+    LevelDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - level
+      - lessons
+      - challenge
+      properties:
+        level:
+          $ref: '#/components/schemas/LevelSummary'
+        lessons:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonSummary'
+          maxItems: 4
+        challenge:
+          $ref: '#/components/schemas/ChallengeSummary'
+    LevelList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelSummary'
+          maxItems: 4
+    LessonSection:
+      type: object
+      additionalProperties: false
+      required:
+      - position
+      - type
+      - title
+      - body
+      properties:
+        position:
+          type: integer
+          minimum: 1
+          maximum: 3
+        type:
+          type: string
+          enum:
+          - CONCEPT
+          - EXAMPLE
+          - KEY_POINTS
+        title:
+          type: string
+        body:
+          type: string
+          description: Texto educativo listo para mostrar, sin dato personal.
+        bullets:
+          type: array
+          items:
+            type: string
+          default: []
+    ContentVersion:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - number
+      - publishedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          minimum: 1
+        publishedAt:
+          type: string
+          format: date-time
+    LessonDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - levelId
+      - title
+      - position
+      - status
+      - version
+      - sections
+      - assessmentAvailable
+      - activityType
+      properties:
+        id:
+          type: string
+          format: uuid
+        levelId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        position:
+          type: integer
+          minimum: 1
+          maximum: 4
+        status:
+          $ref: '#/components/schemas/LessonStatus'
+        estimatedMinutes:
+          type: integer
+        version:
+          $ref: '#/components/schemas/ContentVersion'
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonSection'
+          minItems: 3
+          maxItems: 3
+        assessmentAvailable:
+          type: boolean
+        activityType:
+          type: string
+          enum:
+          - QUIZ
+          - WORD_SEARCH
+          - HANGMAN
+    HomeResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - user
+      - xp
+      - energy
+      - currentLevel
+      - nextLesson
+      - recentBadges
+      - levelProgressPercent
+      - serverTime
+      properties:
+        user:
+          type: object
+          additionalProperties: false
+          required:
+          - name
+          properties:
+            name:
+              type: string
+        xp:
+          $ref: '#/components/schemas/XpSummary'
+        energy:
+          $ref: '#/components/schemas/EnergyStatus'
+        currentLevel:
+          oneOf:
+          - $ref: '#/components/schemas/LevelSummary'
+          - type: 'null'
+        nextLesson:
+          oneOf:
+          - $ref: '#/components/schemas/LessonSummary'
+          - type: 'null'
+        recentBadges:
+          type: array
+          items:
+            $ref: '#/components/schemas/Badge'
+          maxItems: 3
+        levelProgressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        serverTime:
+          type: string
+          format: date-time
+    ProgressOverview:
+      type: object
+      additionalProperties: false
+      required:
+      - completedLessons
+      - totalLessons
+      - completedLevels
+      - totalLevels
+      - levels
+      properties:
+        completedLessons:
+          type: integer
+          minimum: 0
+          maximum: 16
+        totalLessons:
+          type: integer
+          const: 16
+        completedLevels:
+          type: integer
+          minimum: 0
+          maximum: 4
+        totalLevels:
+          type: integer
+          const: 4
+        levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelSummary'
+          maxItems: 4
+        lastCompletedLessonAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    QuizOption:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - text
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+    QuizQuestion:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - prompt
+      - options
+      properties:
+        id:
+          type: string
+        prompt:
+          type: string
+        hint:
+          type:
+          - string
+          - 'null'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizOption'
+          minItems: 2
+          maxItems: 6
+    WordTarget:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - label
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+    WordGrid:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - cells
+      - targetWords
+      - requiredWords
+      properties:
+        type:
+          type: string
+          const: WORD_SEARCH
+        cells:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 2
+          minItems: 1
+        targetWords:
+          type: array
+          items:
+            $ref: '#/components/schemas/WordTarget'
+        requiredWords:
+          type: integer
+          minimum: 1
+    HangmanPuzzle:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - hint
+      - wordLength
+      - maxMistakes
+      properties:
+        id:
+          type: string
+        hint:
+          type: string
+        wordLength:
+          type: integer
+          minimum: 1
+        maxMistakes:
+          type: integer
+          minimum: 1
+    QuizContent:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - questions
+      properties:
+        type:
+          type: string
+          const: QUIZ
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizQuestion'
+          minItems: 1
+    HangmanContent:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - puzzles
+      properties:
+        type:
+          type: string
+          const: HANGMAN
+        puzzles:
+          type: array
+          items:
+            $ref: '#/components/schemas/HangmanPuzzle'
+          minItems: 1
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ActivityContent:
+      oneOf:
+      - $ref: '#/components/schemas/QuizContent'
+      - $ref: '#/components/schemas/WordGrid'
+      - $ref: '#/components/schemas/HangmanContent'
+      discriminator:
+        propertyName: type
+        mapping:
+          QUIZ: '#/components/schemas/QuizContent'
+          WORD_SEARCH: '#/components/schemas/WordGrid'
+          HANGMAN: '#/components/schemas/HangmanContent'
+      description: 'Vista pública: jamás incluye answerKey, correctOptionId ni soluciones de sopa/ahorcado.'
+    ActivityScope:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - resourceId
+      properties:
+        kind:
+          type: string
+          enum:
+          - LESSON
+          - LEVEL_CHALLENGE
+        resourceId:
+          type: string
+          format: uuid
+    AssessmentSession:
+      type: object
+      additionalProperties: false
+      required:
+      - assessmentToken
+      - variantId
+      - scope
+      - sourceVersions
+      - activity
+      - totalItems
+      - minCorrect
+      - firstPassXp
+      - energyRequired
+      - expiresAt
+      properties:
+        assessmentToken:
+          type: string
+          description: Token firmado de uso único, ligado a usuario, variante, ámbito y tiempo; el servidor
+            marca jti como consumido.
+        variantId:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/ActivityScope'
+        sourceVersions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentVersion'
+        activity:
+          $ref: '#/components/schemas/ActivityContent'
+        totalItems:
+          type: integer
+          minimum: 1
+        minCorrect:
+          type: integer
+          minimum: 1
+        firstPassXp:
+          type: integer
+          minimum: 0
+        energyRequired:
+          type: integer
+          minimum: 0
+        expiresAt:
+          type: string
+          format: date-time
+    QuizAnswer:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - itemId
+      - optionId
+      properties:
+        type:
+          type: string
+          const: QUIZ
+        itemId:
+          type: string
+        optionId:
+          type: string
+    WordSearchAnswer:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - itemId
+      - startRow
+      - startCol
+      - endRow
+      - endCol
+      properties:
+        type:
+          type: string
+          const: WORD_SEARCH
+        itemId:
+          type: string
+        startRow:
+          type: integer
+          minimum: 0
+        startCol:
+          type: integer
+          minimum: 0
+        endRow:
+          type: integer
+          minimum: 0
+        endCol:
+          type: integer
+          minimum: 0
+    HangmanAnswer:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - itemId
+      - guessedLetters
+      properties:
+        type:
+          type: string
+          const: HANGMAN
+        itemId:
+          type: string
+        guessedLetters:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 2
+          uniqueItems: true
+    ActivityAnswer:
+      oneOf:
+      - $ref: '#/components/schemas/QuizAnswer'
+      - $ref: '#/components/schemas/WordSearchAnswer'
+      - $ref: '#/components/schemas/HangmanAnswer'
+      discriminator:
+        propertyName: type
+        mapping:
+          QUIZ: '#/components/schemas/QuizAnswer'
+          WORD_SEARCH: '#/components/schemas/WordSearchAnswer'
+          HANGMAN: '#/components/schemas/HangmanAnswer'
+    AssessmentSubmission:
+      type: object
+      additionalProperties: false
+      description: La puntuación no se envía por el frontend. El backend calcula respuestas/aciertos y
+        registra una sola vez el token.
+      required:
+      - assessmentToken
+      - answers
+      properties:
+        assessmentToken:
+          type: string
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityAnswer'
+          minItems: 1
+    BadgeAward:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    AssessmentResult:
+      type: object
+      additionalProperties: false
+      required:
+      - attemptId
+      - scope
+      - passed
+      - correctCount
+      - totalItems
+      - minimumRequired
+      - energySpent
+      - xpAwarded
+      - newBadges
+      - nextLessonUnlocked
+      - nextLevelUnlocked
+      - energy
+      - evaluatedAt
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/ActivityScope'
+        passed:
+          type: boolean
+        correctCount:
+          type: integer
+          minimum: 0
+        totalItems:
+          type: integer
+          minimum: 1
+        minimumRequired:
+          type: integer
+          minimum: 1
+        energySpent:
+          type: integer
+          minimum: 0
+          maximum: 1
+        xpAwarded:
+          type: integer
+          minimum: 0
+        newBadges:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgeAward'
+        nextLessonUnlocked:
+          type: boolean
+        nextLevelUnlocked:
+          type: boolean
+        energy:
+          $ref: '#/components/schemas/EnergyStatus'
+        evaluatedAt:
+          type: string
+          format: date-time
+    AttemptSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - scope
+      - passed
+      - correctCount
+      - totalItems
+      - createdAt
+      - energySpent
+      - xpAwarded
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          $ref: '#/components/schemas/ActivityScope'
+        passed:
+          type: boolean
+        correctCount:
+          type: integer
+        totalItems:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        energySpent:
+          type: integer
+          minimum: 0
+          maximum: 1
+        xpAwarded:
+          type: integer
+          minimum: 0
+    AttemptList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttemptSummary'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    GameType:
+      type: string
+      enum:
+      - QUIZ
+      - WORD_SEARCH
+      - HANGMAN
+    GameMode:
+      type: string
+      enum:
+      - GENERAL
+      - LEVEL
+    GameOptions:
+      type: object
+      additionalProperties: false
+      required:
+      - supportedTypes
+      - generalAvailable
+      - availableLevelIds
+      - energyCost
+      - firstWinXp
+      properties:
+        supportedTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameType'
+          minItems: 3
+          maxItems: 3
+        generalAvailable:
+          type: boolean
+        availableLevelIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        energyCost:
+          type: integer
+          const: 0
+        firstWinXp:
+          type: integer
+          const: 20
+    GameStartRequest:
+      type: object
+      additionalProperties: false
+      description: levelId obligatorio cuando mode=LEVEL y omitido en GENERAL. Solo utiliza lecciones
+        completadas.
+      required:
+      - gameType
+      - mode
+      properties:
+        gameType:
+          $ref: '#/components/schemas/GameType'
+        mode:
+          $ref: '#/components/schemas/GameMode'
+        levelId:
+          type: string
+          format: uuid
+      allOf:
+      - if:
+          properties:
+            mode:
+              const: LEVEL
+          required:
+          - mode
+        then:
+          required:
+          - levelId
+      - if:
+          properties:
+            mode:
+              const: GENERAL
+          required:
+          - mode
+        then:
+          not:
+            required:
+            - levelId
+    QuizGameAction:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - itemId
+      - optionId
+      properties:
+        type:
+          type: string
+          const: QUIZ_CHOICE
+        itemId:
+          type: string
+        optionId:
+          type: string
+    WordSearchGameAction:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - wordId
+      - startRow
+      - startCol
+      - endRow
+      - endCol
+      properties:
+        type:
+          type: string
+          const: WORD_FOUND
+        wordId:
+          type: string
+        startRow:
+          type: integer
+          minimum: 0
+        startCol:
+          type: integer
+          minimum: 0
+        endRow:
+          type: integer
+          minimum: 0
+        endCol:
+          type: integer
+          minimum: 0
+    HangmanGameAction:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - puzzleId
+      - letter
+      properties:
+        type:
+          type: string
+          const: LETTER_GUESS
+        puzzleId:
+          type: string
+        letter:
+          type: string
+          minLength: 1
+          maxLength: 2
+    GameAction:
+      oneOf:
+      - $ref: '#/components/schemas/QuizGameAction'
+      - $ref: '#/components/schemas/WordSearchGameAction'
+      - $ref: '#/components/schemas/HangmanGameAction'
+      discriminator:
+        propertyName: type
+        mapping:
+          QUIZ_CHOICE: '#/components/schemas/QuizGameAction'
+          WORD_FOUND: '#/components/schemas/WordSearchGameAction'
+          LETTER_GUESS: '#/components/schemas/HangmanGameAction'
+    GameActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - action
+      properties:
+        action:
+          $ref: '#/components/schemas/GameAction'
+    GameResult:
+      type: object
+      additionalProperties: false
+      required:
+      - success
+      - correctCount
+      - totalItems
+      - xpAwarded
+      - energySpent
+      - finishedAt
+      properties:
+        success:
+          type: boolean
+        correctCount:
+          type: integer
+          minimum: 0
+        totalItems:
+          type: integer
+          minimum: 1
+        xpAwarded:
+          type: integer
+          minimum: 0
+        energySpent:
+          type: integer
+          const: 0
+        finishedAt:
+          type: string
+          format: date-time
+    GameSession:
+      type: object
+      additionalProperties: false
+      description: Las soluciones no se entregan. El servidor mantiene los aciertos, letras erradas, orden
+        y vencimiento.
+      required:
+      - id
+      - gameType
+      - mode
+      - status
+      - activity
+      - progress
+      - startedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        gameType:
+          $ref: '#/components/schemas/GameType'
+        mode:
+          $ref: '#/components/schemas/GameMode'
+        levelId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - COMPLETED
+          - FAILED
+          - EXPIRED
+          - ABANDONED
+        activity:
+          $ref: '#/components/schemas/ActivityContent'
+        progress:
+          type: object
+          additionalProperties: false
+          required:
+          - completedItems
+          - totalItems
+          properties:
+            completedItems:
+              type: integer
+              minimum: 0
+            totalItems:
+              type: integer
+              minimum: 1
+            mistakesRemaining:
+              type:
+              - integer
+              - 'null'
+              minimum: 0
+            currentItemId:
+              type:
+              - string
+              - 'null'
+            guessedLetters:
+              type: array
+              items:
+                type: string
+              default: []
+            revealedMask:
+              type:
+              - string
+              - 'null'
+            foundWordIds:
+              type: array
+              items:
+                type: string
+              default: []
+            quizAnswers:
+              type: object
+              additionalProperties:
+                type: string
+              description: Elecciones del propio usuario para poder reanudar, sin respuesta correcta.
+        result:
+          oneOf:
+          - $ref: '#/components/schemas/GameResult'
+          - type: 'null'
+        startedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    GameSessionList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameSession'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+  parameters:
+    levelId:
+      name: levelId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    lessonId:
+      name: lessonId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    badgeId:
+      name: badgeId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 32
+    documentId:
+      name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    attemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    sessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    requestId:
+      name: requestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID u otra clave opaca única por operación y usuario. Repeticiones idénticas devuelven
+        el resultado guardado; distinto contenido con igual clave devuelve 409.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 120
+    limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+    cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Solicitud inválida o campos mal formados
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: No autenticado, sesión vencida o credenciales inválidas
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Cuenta restringida o permisos insuficientes
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Recurso inexistente o no visible
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Conflicto de estado, bloqueo por progreso, idempotencia o documento desactualizado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unprocessable:
+      description: Respuesta incompatible con el contexto o reglas de negocio
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    RateLimited:
+      description: Límite de peticiones superado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+      headers:
+        Retry-After:
+          description: Segundos para reintentar
+          schema:
+            type: string
+    ServiceUnavailable:
+      description: Servicio temporalmente no disponible; p. ej., generación de actividad
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
