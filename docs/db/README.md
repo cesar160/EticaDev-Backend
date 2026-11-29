@@ -38,6 +38,7 @@ Las relaciones markdown/diagrama no crean tablas: los `TableGroup` del DBML son 
 | `V5__derechos_arco_idempotencia.sql` | solicitudes_arco (`usuario_id ON DELETE SET NULL`), eventos_solicitud_arco, registros_idempotencia. |
 | `V6__restricciones_indices.sql` | FKs compuestas, índices parciales, triggers de coherencia, reglas de XP y funciones `recargar_energia` / `suprimir_cuenta_usuario`. |
 | `V7__catalogos_base.sql` | 4 niveles y 10 insignias con IDs deterministas. **Sin lecciones ni textos legales**: insumos no aprobados. |
+| `V8__contenido_educativo_oficial.sql` | Función idempotente `cargar_catalogo_educativo_oficial()`: 16 lecciones/versiones, 48 pantallas en JSONB, 4 desafíos fuente, 109 términos y actualización de niveles/insignias con el catálogo oficial. |
 
 Cada cambio posterior debe ser una migración nueva; nunca editar una ya aplicada en un entorno compartido.
 
@@ -70,7 +71,7 @@ mvn test
 
 Testcontainers 2.x es necesario con Docker Engine 29 ( API 1.56): las versiones 1.x usan un docker-java demasiado antiguo y fallan al detectar el daemon. Cada método de prueba limpia las tablas de negocio y vuelve a sembrar los catálogos de V7, porque Testcontainers 2.x reutiliza el contenedor entre clases.
 
-Resultados reales y detalle del entorno: [`EVIDENCIAS.md`](EVIDENCIAS.md). Resumen para el servicio Java: [`ENTREGA_INTEGRANTE3.md`](ENTREGA_INTEGRANTE3.md).
+Resultados reales y detalle del entorno: [`EVIDENCIAS.md`](EVIDENCIAS.md). Resumen para el servicio Java: [`ENTREGA_INTEGRANTE3.md`](ENTREGA_INTEGRANTE3.md). Integración del contenido educativo oficial: [`CONTENIDO_EDUCATIVO.md`](CONTENIDO_EDUCATIVO.md); JSON fuente en `docs/db/contenido/`.
 
 Para la aplicación Spring Boot del Integrante 3: activar el perfil `db` (`application-db.yml`) y suministrar `ETICADEV_DB_URL`, `ETICADEV_DB_USER` y `ETICADEV_DB_PASSWORD` desde el entorno; `clean-disabled: true`, `baseline-on-migrate: false`.
 
@@ -80,7 +81,7 @@ JWT de 15 min; refresh opaco de 256 bits con hash, familia de 7 días y rotació
 
 ## Insumos pendientes (no bloquean el esquema)
 
-No se generan: textos de las 16 lecciones, textos legales definitivos, identidad/canal del responsable, plazos legales de bloqueo y retención, credenciales de Groq/PostgreSQL/Railway ni assets de insignias (`icono` queda NULL). Los títulos sembrados «Nivel 1…4» son etiquetas estructurales del catálogo, no contenido educativo.
+Ya integrados (V8): textos de las 16 lecciones y 48 pantallas, 4 desafíos y 109 términos del catálogo oficial v1, pendiente de aprobación académica. Sigue sin generarse: textos legales definitivos, identidad/canal del responsable, plazos legales de bloqueo y retención, credenciales de Groq/PostgreSQL/Railway ni assets de insignias (`icono` queda NULL). Las preguntas de quiz y las cuadrículas de sopa de letras corresponden a Groq/backend.
 
 ## Discrepancias detectadas con `openapi.yaml`
 

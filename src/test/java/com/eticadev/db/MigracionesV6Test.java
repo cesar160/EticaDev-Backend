@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigracionesV6Test extends PostgresBaseTest {
 
     @Test
-    void aplicaSieteMigracionesYReiniciarNoLasRepite() throws SQLException {
-        assertEquals(7L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
+    void aplicaOchoMigracionesYReiniciarNoLasRepite() throws SQLException {
+        assertEquals(8L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
 
         Flyway.configure()
                 .dataSource(jdbcUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
@@ -27,8 +27,8 @@ class MigracionesV6Test extends PostgresBaseTest {
                 .load()
                 .migrate();
 
-        assertEquals(7L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
-        assertEquals("7", queryString(
+        assertEquals(8L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
+        assertEquals("8", queryString(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank DESC LIMIT 1"));
     }
 
@@ -73,16 +73,19 @@ class MigracionesV6Test extends PostgresBaseTest {
     }
 
     @Test
-    void catalogoSoloContieneEstructuraYInsigniasAcordadas() throws SQLException {
+    void catalogoOficialSinUsuariosNiTextosLegales() throws SQLException {
         assertEquals(4L, countLong("SELECT count(*) FROM niveles"));
+        assertEquals(16L, countLong("SELECT count(*) FROM lecciones"));
+        assertEquals(16L, countLong("SELECT count(*) FROM versiones_leccion"));
+        assertEquals(4L, countLong("SELECT count(*) FROM variantes_actividad "
+                + "WHERE contexto_tipo = 'desafio_nivel' AND contenido->>'origen' = 'catalogo_oficial'"));
         assertEquals(10L, countLong("SELECT count(*) FROM insignias"));
-        assertEquals(0L, countLong("SELECT count(*) FROM lecciones"),
-                "No se publica material educativo no aprobado");
         assertEquals(0L, countLong("SELECT count(*) FROM versiones_documentos_legales"),
                 "No se inventan textos legales");
         assertEquals(0L, countLong("SELECT count(*) FROM usuarios"), "No se siembran usuarios reales");
         assertEquals("BDG_01", queryString("SELECT id FROM insignias ORDER BY orden_visual LIMIT 1"));
         assertEquals("Maestría ÉticaDev", queryString(
                 "SELECT nombre FROM insignias ORDER BY orden_visual DESC LIMIT 1"));
+        assertEquals("Fundamentos Éticos", queryString("SELECT titulo FROM niveles WHERE orden = 1"));
     }
 }

@@ -1,6 +1,6 @@
 # Entrega técnica al Integrante 3 (Spring Boot)
 
-Rama: `feature/database`. Migraciones: `src/main/resources/db/migration/V1..V7__*.sql`. Configuración: `src/main/resources/application-db.yml` (perfil `db`, sin secretos; variables `ETICADEV_DB_URL`, `ETICADEV_DB_USER`, `ETICADEV_DB_PASSWORD`).
+Rama: `feature/database`. Migraciones: `src/main/resources/db/migration/V1..V8__*.sql`. Configuración: `src/main/resources/application-db.yml` (perfil `db`, sin secretos; variables `ETICADEV_DB_URL`, `ETICADEV_DB_USER`, `ETICADEV_DB_PASSWORD`).
 
 ## Cómo integrar
 
@@ -30,7 +30,8 @@ El servicio debe usar `version_optimista` en el `UPDATE` de energía (`WHERE ene
 ## Datos cargados y pendientes
 
 - Sembrado: 4 niveles (`00000000-0000-4000-8000-00000000000{1..4}`) y 10 insignias (`BDG_01`..`BDG_10`, nombres y reglas del catálogo acordado, `icono = NULL`).
-- No sembrado: lecciones, textos de las 16 lecciones, documentos legales, responsable/canal ARCO, plazos de retención ni credenciales. El backend debe tratar el contenido no aprobado como `DRAFT` y no exponerlo.
+- Sembrado en V8: 16 lecciones con 48 pantallas, 4 desafíos fuente y 109 términos del catálogo oficial v1; 10 insignias con nombres, reglas y orden oficiales. Detalle y consultas: [`CONTENIDO_EDUCATIVO.md`](CONTENIDO_EDUCATIVO.md).
+- No sembrado: documentos legales, responsable/canal ARCO, plazos de retención ni credenciales. El contenido está pendiente de aprobación académica: sírvelo como versión vigente, pero no lo presentes como aprobado. Las respuestas de quiz/sopa/ahorcado las genera Groq y las valida el backend; no exponer `claves_respuesta`.
 
 ## Pruebas
 
@@ -38,7 +39,7 @@ El servicio debe usar `version_optimista` en el `UPDATE` de energía (`WHERE ene
 mvn -B test
 ```
 
-21 pruebas, todas ejecutadas contra PostgreSQL 16.16 con Testcontainers 2.0.5; evidencia en `docs/db/EVIDENCIAS.md`. La validación HTTP 409 y la validación semántica de JSONB siguen siendo responsabilidad del test integrado con el servicio Java.
+27 pruebas, todas ejecutadas contra PostgreSQL 16.16 con Testcontainers 2.0.5 (6 nuevas de contenido educativo); evidencia en `docs/db/EVIDENCIAS.md`. La validación HTTP 409 y la validación semántica de JSONB siguen siendo responsabilidad del test integrado con el servicio Java.
 
 ## Discrepancias reportadas
 

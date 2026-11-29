@@ -85,6 +85,8 @@ public abstract class PostgresBaseTest {
                 exec(sentencia);
             }
         }
+        // V8 carga el catálogo educativo oficial; la función existe en la migración aplicada.
+        ejecutarFuncion("SELECT cargar_catalogo_educativo_oficial()");
     }
 
     protected static Connection connection() throws SQLException {
@@ -95,6 +97,13 @@ public abstract class PostgresBaseTest {
         try (Connection c = connection(); PreparedStatement ps = c.prepareStatement(sql)) {
             bind(ps, params);
             ps.executeUpdate();
+        }
+    }
+
+    protected static void ejecutarFuncion(String sql, Object... params) throws SQLException {
+        try (Connection c = connection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            bind(ps, params);
+            ps.execute();
         }
     }
 
@@ -153,6 +162,17 @@ public abstract class PostgresBaseTest {
     protected record LeccionFixture(UUID id, UUID versionId) { }
 
     protected static LeccionFixture crearLeccion(UUID nivelId, int posicion) throws SQLException {
+        // El catálogo oficial ocupa las 4 posiciones de cada nivel: se libera esa
+        // ranura únicamente en la base efímera de pruebas (nunca en producción).
+        exec("UPDATE lecciones SET version_vigente_id = NULL WHERE nivel_id = ? AND posicion = ?",
+                nivelId, posicion);
+        exec("DELETE FROM variantes_fuentes WHERE version_leccion_id IN ("
+                + "SELECT id FROM versiones_leccion WHERE leccion_id IN ("
+                + "SELECT id FROM lecciones WHERE nivel_id = ? AND posicion = ?))", nivelId, posicion);
+        exec("DELETE FROM versiones_leccion WHERE leccion_id IN ("
+                + "SELECT id FROM lecciones WHERE nivel_id = ? AND posicion = ?)", nivelId, posicion);
+        exec("DELETE FROM lecciones WHERE nivel_id = ? AND posicion = ?", nivelId, posicion);
+
         UUID id = UUID.randomUUID();
         exec("INSERT INTO lecciones (id, nivel_id, posicion, titulo, tipo_actividad_final) "
                         + "VALUES (?, ?, ?, 'Lección ficticia de prueba', 'quiz')", id, nivelId, posicion);
