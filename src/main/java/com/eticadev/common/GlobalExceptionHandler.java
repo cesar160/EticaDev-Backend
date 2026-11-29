@@ -3,6 +3,7 @@ package com.eticadev.common;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -24,9 +25,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException ex, HttpServletRequest request) {
-        return ResponseEntity.status(ex.status())
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.status())
+                .header("X-Request-ID", requestId(request));
+        ex.headers().forEach(builder::header);
+        return builder.body(ApiError.of(ex.code(), ex.getMessage(), requestId(request)));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex,
+                                                        HttpServletRequest request) {
+        // El detalle SQL puede contener datos internos: solo se expone un codigo generico.
+        return ResponseEntity.status(HttpStatus.CONFLICT)
                 .header("X-Request-ID", requestId(request))
-                .body(ApiError.of(ex.code(), ex.getMessage(), requestId(request)));
+                .body(ApiError.of("CONFLICT", "La operación entra en conflicto con el estado actual.",
+                        requestId(request)));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

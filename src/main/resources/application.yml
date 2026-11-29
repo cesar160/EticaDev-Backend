@@ -31,6 +31,15 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+eticadev:
+  jwt:
+    # Sin valor por defecto: en local/test se genera una clave efimera en memoria;
+    # en produccion ETICADEV_JWT_SECRET es obligatoria (minimo 32 bytes).
+    secret: ${ETICADEV_JWT_SECRET:}
+    issuer: eticadev-backend
+    audience: eticadev-app
+    access-minutes: 15
+
 management:
   endpoints:
     web:
