@@ -10,6 +10,8 @@ import com.eticadev.common.ApiException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -70,6 +72,19 @@ public class VariantService {
         validar(borrador, peticion);
 
         UUID id = UUID.randomUUID();
+        String claves = borrador.answerKeyJson();
+        if (contexto == ContextType.REPASO) {
+            // Los triggers v6 no permiten variantes_fuentes en repaso: la trazabilidad de versiones
+            // se guarda dentro de claves_respuesta (siempre privada del servidor).
+            try {
+                ObjectNode clavesNode = (ObjectNode) json.readTree(claves);
+                ArrayNode fuentesNode = clavesNode.putArray("sourceVersionIds");
+                fuentes.forEach(v -> fuentesNode.add(v.toString()));
+                claves = clavesNode.toString();
+            } catch (JsonProcessingException ex) {
+                throw noDisponible(ex);
+            }
+        }
         jdbc.update("INSERT INTO variantes_actividad (id, contexto_tipo, leccion_id, nivel_id, tipo_juego, "
                         + "contenido, claves_respuesta, version_esquema, validada, fecha_validacion, "
                         + "validador_por, activa) VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), "
@@ -77,12 +92,14 @@ public class VariantService {
                 id, contexto(contexto), contexto == ContextType.LECCION ? scopeId : null,
                 contexto == ContextType.DESAFIO_NIVEL ? scopeId : null,
                 juego.name().equals("SOPA") ? "sopa_letras" : juego.name().toLowerCase(),
-                borrador.publicContentJson(), borrador.answerKeyJson(), borrador.schemaVersion());
-        for (UUID version : fuentes) {
-            jdbc.update("INSERT INTO variantes_fuentes (variante_id, version_leccion_id) VALUES (?, ?)",
-                    id, version);
+                borrador.publicContentJson(), claves, borrador.schemaVersion());
+        if (contexto != ContextType.REPASO) {
+            for (UUID version : fuentes) {
+                jdbc.update("INSERT INTO variantes_fuentes (variante_id, version_leccion_id) VALUES (?, ?)",
+                        id, version);
+            }
         }
-        return new Variant(id, juego, borrador.publicContentJson(), borrador.answerKeyJson(), fuentes);
+        return new Variant(id, juego, borrador.publicContentJson(), claves, fuentes);
     }
 
     private Variant buscarValida(ContextType contexto, GameType juego, UUID scopeId, List<UUID> fuentes) {
@@ -100,12 +117,23 @@ public class VariantService {
                     continue;
                 }
             }
-            Set<UUID> guardadas = new HashSet<>(jdbc.queryForList(
-                    "SELECT version_leccion_id FROM variantes_fuentes WHERE variante_id = ?", UUID.class, id));
+            // La clave de respuesta existe en BD pero nunca se expone en este DTO publico.
+            String claves = jdbc.queryForObject(
+                    "SELECT claves_respuesta::text FROM variantes_actividad WHERE id = ?", String.class, id);
+            Set<UUID> guardadas;
+            if (contexto == ContextType.REPASO) {
+                guardadas = new HashSet<>();
+                try {
+                    JsonNode nodo = json.readTree(claves).path("sourceVersionIds");
+                    nodo.forEach(v -> guardadas.add(UUID.fromString(v.asText())));
+                } catch (JsonProcessingException | IllegalArgumentException ex) {
+                    guardadas.clear();
+                }
+            } else {
+                guardadas = new HashSet<>(jdbc.queryForList(
+                        "SELECT version_leccion_id FROM variantes_fuentes WHERE variante_id = ?", UUID.class, id));
+            }
             if (guardadas.equals(new HashSet<>(fuentes))) {
-                // La clave de respuesta existe en BD pero nunca se expone en este DTO publico.
-                String claves = jdbc.queryForObject(
-                        "SELECT claves_respuesta::text FROM variantes_actividad WHERE id = ?", String.class, id);
                 return new Variant(id, juego, (String) fila.get("contenido"), claves, fuentes);
             }
         }
