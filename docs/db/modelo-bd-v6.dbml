@@ -1,0 +1,619 @@
+// ÉTICADEV — Modelo de base de datos v6 alineado a las pantallas moviles de Figma y privacidad (propuesta)
+// PostgreSQL + Spring Boot + Groq. Formato: DBML para dbdiagram.io
+// 22 tablas: cuentas, documentos legales, privacidad, derechos ARCO, contenido, evaluaciones y gamificacion.
+// No representa evidencia de una implementación SQL ya realizada.
+
+Project EticaDev {
+  database_type: 'PostgreSQL'
+  Note: 'Propuesta técnica v6 alineada a Figma móvil: 4 niveles, 16 lecciones, retos de 8 preguntas, lecciones de 5 ejercicios, repaso sin energía, 4 energías (+1 cada 6 h), perfil, documentos y cancelación. No constituye migración SQL ni evidencia de funcionamiento; requiere API, pruebas y política de privacidad validada.'
+}
+
+// 1. CUENTAS Y DOCUMENTOS LEGALES
+Table usuarios {
+  id uuid [pk]
+  nombre varchar(100) [not null]
+  correo_normalizado varchar(255) [not null, unique]
+  correo_original varchar(255) [not null]
+  edad_declarada int [not null]
+  password_hash varchar(255) [not null]
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+  estado_cuenta varchar(25) [not null, default: 'activa', note: 'activa | restringida | en_bloqueo']
+  fecha_restriccion timestamptz
+
+  checks {
+    `estado_cuenta IN ('activa', 'restringida', 'en_bloqueo')` [name: 'chk_usuarios_estado_cuenta']
+    `edad_declarada >= 18` [name: 'chk_usuarios_mayoria_edad']
+  }
+
+  Note: 'Solo usuario final. estado_cuenta reemplaza al antiguo boolean activo. Restringida: no iniciar sesion; en_bloqueo: solo usos exigidos legalmente. No usar como sustituto de la supresion definitiva.'
+}
+
+// NUEVA V6 — Persistencia de sesiones seguras; jamás guardar el refresh token original.
+Table sesiones_autenticacion {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  familia_id uuid [not null, note: 'Identificador compartido por rotaciones de la misma sesion']
+  refresh_token_hash varchar(255) [not null, unique]
+  plataforma varchar(15) [not null, note: 'android | web']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_expiracion timestamptz [not null]
+  fecha_expiracion_familia timestamptz [not null, note: 'Limite absoluto: 7 dias desde login inicial']
+  fecha_ultimo_uso timestamptz
+  fecha_revocacion timestamptz
+  motivo_revocacion varchar(40)
+
+  indexes {
+    (usuario_id, fecha_revocacion) [name: 'idx_sesion_auth_usuario_revocacion']
+    (familia_id, fecha_creacion) [name: 'idx_sesion_auth_familia']
+  }
+  checks {
+    `plataforma IN ('android', 'web')` [name: 'chk_auth_plataforma']
+    `fecha_expiracion <= fecha_expiracion_familia` [name: 'chk_auth_vigencia_familia']
+  }
+
+  Note: 'Refresh opaco aleatorio de 256 bits, hash almacenado en BD. En refresh se revoca el anterior, se crea otra fila de la misma familia; si se detecta reutilizacion revocar toda la familia. Solo backend recibe refresh token. JWT access 15 minutos.'
+}
+
+// NUEVA: conserva qué texto exacto de términos o privacidad aceptó el usuario.
+Table versiones_documentos_legales {
+  id uuid [pk]
+  tipo_documento varchar(30) [not null, note: 'terminos | privacidad']
+  version_documento varchar(50) [not null]
+  contenido text [not null]
+  hash_contenido varchar(64) [not null, note: 'SHA-256 hexadecimal del contenido publicado']
+  fecha_publicacion timestamptz [not null]
+  activo boolean [not null, default: true]
+
+  indexes {
+    (tipo_documento, version_documento) [unique, name: 'uq_tipo_version_documento']
+  }
+}
+
+Table aceptaciones_legales {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  documento_version_id uuid [not null]
+  fecha_aceptacion timestamptz [not null, default: `now()`]
+  metodo_aceptacion varchar(50) [not null]
+
+  indexes {
+    (usuario_id, documento_version_id) [unique, name: 'uq_usuario_version_aceptada']
+  }
+
+  Note: 'Solo aceptación de Términos y Condiciones. La lectura del Aviso de Privacidad se registra en registros_privacidad; no se aceptan ni rechazan los derechos ARCO. Nunca asumir aceptación por ausencia de registro. No conservar IP del usuario para justificar el check de registro.'
+}
+
+
+// NUEVA EN V4: evidencia minimizada de presentacion del aviso y de decisiones por finalidad.
+// Solo registra eventos asociados a cuentas existentes. No inventar finalidades opcionales.
+Table registros_privacidad {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  documento_version_id uuid [not null]
+  finalidad varchar(100) [note: 'NULL en aviso_presentado; en consentimientos usar codigo de finalidad definida en el Aviso de Privacidad']
+  tipo_evento varchar(35) [not null, note: 'aviso_presentado | aviso_lectura_confirmada | consentimiento_otorgado | consentimiento_rechazado | consentimiento_revocado']
+  canal varchar(30) [not null, default: 'app', note: 'app | portal | otro']
+  metodo varchar(60) [note: 'pantalla_registro | preferencias | solicitud_verificada']
+  fecha_evento timestamptz [not null, default: `now()`]
+  clave_idempotencia varchar(100) [note: 'Identificador para no registrar dos veces el mismo evento por reintentos del cliente']
+
+  indexes {
+    (usuario_id, finalidad, fecha_evento) [name: 'idx_privacidad_usuario_finalidad_fecha']
+    (usuario_id, clave_idempotencia) [unique, name: 'uq_evento_privacidad_idempotente']
+    (documento_version_id, fecha_evento) [name: 'idx_privacidad_version_fecha']
+  }
+  checks {
+    `tipo_evento IN ('aviso_presentado', 'aviso_lectura_confirmada', 'consentimiento_otorgado', 'consentimiento_rechazado', 'consentimiento_revocado')` [name: 'chk_registros_privacidad_tipo']
+    `((tipo_evento IN ('aviso_presentado', 'aviso_lectura_confirmada') AND finalidad IS NULL) OR (tipo_evento NOT IN ('aviso_presentado', 'aviso_lectura_confirmada') AND finalidad IS NOT NULL))` [name: 'chk_registros_privacidad_finalidad']
+  }
+
+  Note: 'aviso_presentado = se mostró; aviso_lectura_confirmada = el usuario marcó confirmación de lectura. Ninguno equivale a consentir finalidades opcionales. Guardar decisiones solo cuando exista una finalidad legítima separada. Rechazo de términos previo al registro: no crear usuario. En supresión borrar bitácora personal; solo constancia ARCO mínima desvinculada.'
+}
+
+
+
+// NUEVA: tramita los cuatro derechos ARCO y la cancelacion de la cuenta.
+// No guarda nombre, correo, contrasena ni texto libre con PII.
+Table solicitudes_arco {
+  id uuid [pk]
+  folio uuid [not null, unique, note: 'Comprobante aleatorio, no es el id del usuario']
+  usuario_id uuid [note: 'Se pone en NULL al eliminar al usuario']
+  tipo_derecho varchar(20) [not null, note: 'acceso | rectificacion | cancelacion | oposicion']
+  estado varchar(30) [not null, default: 'recibida', note: 'recibida | revision | procedente | improcedente | bloqueo | ejecutada | cerrada']
+  canal varchar(25) [not null, note: 'app | correo | otro. Figma solo tiene eliminar cuenta: el resto de ARCO exige canal externo o nueva vista']
+  origen_solicitud varchar(35) [not null, note: 'eliminar_cuenta_perfil | ejercicio_arco; distinguir flujo de UI de otras peticiones']
+  fecha_solicitud timestamptz [not null, default: `now()`]
+  fecha_limite_respuesta timestamptz [not null, note: 'Calcular y ajustar por Ley; no fijar 30 dias']
+  fecha_respuesta timestamptz
+  fecha_limite_ejecucion timestamptz [note: 'Calcular si procede']
+  fecha_inicio_bloqueo timestamptz
+  fecha_fin_bloqueo timestamptz [note: 'Determinada por causa y plazo legal; puede ser NULL']
+  fecha_supresion_bd timestamptz [note: 'Cuando los datos se eliminan fisicamente de BD activa']
+  fecha_cierre timestamptz
+  fecha_depuracion_constancia timestamptz [note: 'Fecha interna de expiración de la constancia, fijada por política justificada']
+  codigo_resolucion varchar(60) [note: 'Sin datos personales ni descripcion libre']
+
+  indexes {
+    (usuario_id, estado) [name: 'idx_solicitudes_usuario_estado']
+    (fecha_limite_respuesta, estado) [name: 'idx_solicitudes_plazo']
+  }
+
+  checks {
+    `tipo_derecho IN ('acceso', 'rectificacion', 'cancelacion', 'oposicion')` [name: 'chk_tipo_arco']
+    `origen_solicitud IN ('eliminar_cuenta_perfil', 'ejercicio_arco')` [name: 'chk_origen_solicitud']
+    `(origen_solicitud <> 'eliminar_cuenta_perfil' OR tipo_derecho = 'cancelacion')` [name: 'chk_eliminar_cuenta_es_cancelacion']
+    `estado IN ('recibida', 'revision', 'procedente', 'improcedente', 'bloqueo', 'ejecutada', 'cerrada')` [name: 'chk_estado_arco']
+  }
+
+  Note: 'La acción Eliminar cuenta de Figma se representa como cancelación con origen=eliminar_cuenta_perfil; otras solicitudes ARCO llegan por un canal externo hasta diseñar su UI. Al suprimir al usuario la FK queda NULL. Conservar folio y eventos mínimos hasta depuración justificada, sin PII.'
+}
+
+// NUEVA: bitacora minima para demostrar que cada solicitud fue atendida.
+Table eventos_solicitud_arco {
+  id uuid [pk]
+  solicitud_id uuid [not null]
+  tipo_evento varchar(40) [not null, note: 'recibida | identidad_validada | respuesta | bloqueo | supresion | cierre']
+  actor_tipo varchar(20) [not null, note: 'usuario | sistema | responsable']
+  fecha_evento timestamptz [not null, default: `now()`]
+  codigo_resultado varchar(60) [note: 'No almacenar nombre, correo ni texto libre con PII']
+
+  indexes {
+    (solicitud_id, fecha_evento) [name: 'idx_eventos_arco_cronologia']
+  }
+
+  Note: 'Trazabilidad minimizada de solicitudes ARCO. Sus registros tambien requieren plazo de conservacion y depuracion definidos.'
+}
+
+// 2. CATÁLOGO EDUCATIVO Y VERSIONADO
+Table niveles {
+  id uuid [pk]
+  orden int [not null, unique]
+  titulo varchar(100) [not null]
+  descripcion text
+  fecha_publicacion timestamptz
+  activo boolean [not null, default: true]
+
+  checks {
+    `orden BETWEEN 1 AND 4` [name: 'chk_niveles_orden']
+  }
+}
+
+Table lecciones {
+  id uuid [pk]
+  nivel_id uuid [not null]
+  posicion int [not null]
+  titulo varchar(150) [not null]
+  tipo_actividad_final varchar(20) [not null]
+  version_vigente_id uuid [note: 'Apunta a la version activa despues de publicarla']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+  activo boolean [not null, default: true]
+
+  indexes {
+    (nivel_id, posicion) [unique, name: 'uq_posicion_por_nivel']
+  }
+  checks {
+    `posicion BETWEEN 1 AND 4` [name: 'chk_leccion_posicion']
+  }
+
+  Note: 'Solo un puntero a la version vigente por leccion. Al publicar, validar que esa version pertenezca a esta misma leccion.'
+}
+
+Table versiones_leccion {
+  id uuid [pk]
+  leccion_id uuid [not null]
+  numero_version int [not null]
+  concepto jsonb [not null]
+  ejemplo jsonb [not null]
+  puntos_clave jsonb [not null]
+  fecha_publicacion timestamptz [not null]
+  publicada_por varchar(100)
+
+  indexes {
+    (leccion_id, numero_version) [unique, name: 'uq_version_por_leccion']
+    (leccion_id, id) [unique, name: 'uq_version_pertenece_a_leccion']
+  }
+  checks {
+    `numero_version > 0` [name: 'chk_numero_version_positivo']
+  }
+
+  Note: 'Contenido histórico inmutable. El índice UNIQUE(leccion_id, id) habilita FKs compuestas: versiones vigentes y versiones aprobadas deben pertenecer a la misma lección. Las versiones nuevas no borran resultados anteriores.'
+}
+
+// 3. ACTIVIDADES IA Y FUENTES EDUCATIVAS
+Table variantes_actividad {
+  id uuid [pk]
+  contexto_tipo varchar(20) [not null, note: 'leccion | desafio_nivel | repaso']
+  leccion_id uuid [note: 'Solo para evaluación final de lección; asegurar pertenencia']
+  nivel_id uuid [note: 'Solo para desafío de nivel; el repaso selecciona nivel desde sesiones_repaso']
+  tipo_juego varchar(20) [not null, note: 'quiz | ahorcado | sopa_letras']
+  contenido jsonb [not null]
+  claves_respuesta jsonb [not null, note: 'Solo el backend accede a las respuestas correctas']
+  version_esquema int [not null]
+  validada boolean [not null, default: false]
+  fecha_validacion timestamptz
+  validador_por varchar(100)
+  fecha_creacion timestamptz [not null, default: `now()`]
+  activa boolean [not null, default: true]
+
+  indexes {
+    (id, leccion_id) [unique, name: 'uq_variante_contexto_leccion']
+    (id, nivel_id) [unique, name: 'uq_variante_contexto_nivel']
+  }
+  checks {
+    `contexto_tipo IN ('leccion', 'desafio_nivel', 'repaso')` [name: 'chk_variante_contexto_tipo']
+    `tipo_juego IN ('quiz', 'ahorcado', 'sopa_letras')` [name: 'chk_variante_tipo_juego']
+    `((contexto_tipo = 'leccion' AND leccion_id IS NOT NULL AND nivel_id IS NULL) OR (contexto_tipo = 'desafio_nivel' AND nivel_id IS NOT NULL AND leccion_id IS NULL AND tipo_juego = 'quiz') OR (contexto_tipo = 'repaso' AND leccion_id IS NULL AND nivel_id IS NULL))` [name: 'chk_variante_contexto_coherente']
+    `version_esquema > 0` [name: 'chk_version_esquema_positiva']
+  }
+
+  Note: 'Groq genera; Spring Boot valida. La fuente exacta de la variante está en variantes_fuentes. Lección y desafío llevan contexto fijo; repaso obtiene el alcance desde sesiones_repaso. No entregar claves_respuesta al frontend antes de evaluar.'
+}
+
+// NUEVA: una variante puede utilizar una o varias versiones de leccion.
+Table variantes_fuentes {
+  variante_id uuid [not null]
+  version_leccion_id uuid [not null]
+
+  indexes {
+    (variante_id, version_leccion_id) [pk]
+  }
+
+  Note: 'Evita confiar en una lista JSONB sin claves foraneas para identificar las versiones de origen.'
+}
+
+// 4. PROGRESO, INTENTOS Y REPASOS
+Table progreso_leccion {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  leccion_id uuid [not null]
+  version_aprobada_id uuid
+  estado varchar(20) [not null, default: 'bloqueada']
+  fecha_primera_aprobacion timestamptz
+  fecha_ultimo_intento timestamptz
+  intentos_totales int [not null, default: 0]
+  mejor_puntaje int [not null, default: 0]
+
+  indexes {
+    (usuario_id, leccion_id) [unique, name: 'uq_progreso_usuario_leccion']
+  }
+
+  Note: 'El progreso se mantiene aunque la leccion publique una nueva version.'
+}
+
+Table progreso_nivel {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  nivel_id uuid [not null]
+  estado varchar(20) [not null, default: 'bloqueado']
+  fecha_aprobacion timestamptz
+  fecha_desbloqueo timestamptz
+  mejor_puntaje int [not null, default: 0]
+  intentos_totales int [not null, default: 0]
+
+  indexes {
+    (usuario_id, nivel_id) [unique, name: 'uq_progreso_usuario_nivel']
+  }
+}
+
+// NUEVA V6 — Sesion preparada ANTES de evaluar, para que el assessmentToken sea de un solo uso.
+Table sesiones_evaluacion {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  variante_id uuid [not null]
+  leccion_id uuid
+  nivel_id uuid
+  token_jti uuid [not null, unique]
+  estado varchar(20) [not null, default: 'preparada']
+  fecha_inicio timestamptz [not null, default: `now()`]
+  fecha_expiracion timestamptz [not null]
+  fecha_consumo timestamptz
+  clave_preparacion varchar(100)
+
+  indexes {
+    (usuario_id, clave_preparacion) [unique, name: 'uq_evaluacion_preparacion_idempotente']
+    (usuario_id, estado, fecha_expiracion) [name: 'idx_evaluacion_usuario_estado']
+  }
+  checks {
+    `((leccion_id IS NOT NULL AND nivel_id IS NULL) OR (leccion_id IS NULL AND nivel_id IS NOT NULL))` [name: 'chk_sesion_evaluacion_contexto']
+    `estado IN ('preparada', 'consumida', 'expirada')` [name: 'chk_sesion_evaluacion_estado']
+    `fecha_expiracion > fecha_inicio` [name: 'chk_sesion_evaluacion_vigencia']
+  }
+
+  Note: 'Preparada 30 minutos, token firmado con jti UUID y contexto/usuario vinculados. NO gastar energia al preparar; al enviar, una unica transaccion marca consumo, califica y persiste intento. Expiracion sin respuesta no descuenta energia.'
+}
+
+// NUEVA V6 — Claves por operacion para reintentos de red en juegos y solicitudes.
+Table registros_idempotencia {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  operacion varchar(80) [not null]
+  clave varchar(100) [not null]
+  huella_solicitud varchar(64) [not null]
+  estado varchar(20) [not null, default: 'en_proceso']
+  codigo_http int
+  resultado_publico jsonb
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_expiracion timestamptz [not null]
+
+  indexes {
+    (usuario_id, operacion, clave) [unique, name: 'uq_idempotencia_operacion']
+    (fecha_expiracion) [name: 'idx_idempotencia_expiracion']
+  }
+  checks {
+    `estado IN ('en_proceso', 'completada')` [name: 'chk_idempotencia_estado']
+  }
+
+  Note: 'Persistencia para acciones idempotentes no cubiertas por UNIQUE en intentos. No guardar contrasenas, tokens, PII ni respuestas secretas en resultado_publico o huella_solicitud. Para operaciones con credenciales sensibles usar manejo especial sin huella de la contrasena. Repeticion exacta: misma respuesta; mismo key y diferente carga: 409.'
+}
+
+Table intentos_evaluacion {
+  id uuid [pk]
+  sesion_evaluacion_id uuid [not null, unique, note: 'Impedir doble entrega de la misma sesion aun con otra idempotency key']
+  usuario_id uuid [not null]
+  variante_id uuid [not null]
+  leccion_id uuid [note: 'No nulo solo para evaluacion de leccion']
+  nivel_id uuid [note: 'No nulo solo para desafio integrador de nivel']
+  numero_intento int [not null]
+  estado varchar(20) [not null]
+  aciertos int [not null]
+  total_items int [not null]
+  aprobado boolean [not null]
+  energia_descontada int [not null, default: 0]
+  respuestas_usuario jsonb [not null]
+  fecha_inicio timestamptz [not null]
+  fecha_cierre timestamptz
+  idempotency_key varchar(100) [not null]
+
+  indexes {
+    (usuario_id, idempotency_key) [unique, name: 'uq_intento_idempotente']
+    (usuario_id, fecha_inicio) [name: 'idx_intentos_usuario_fecha']
+    (usuario_id, id) [unique, name: 'uq_intentos_usuario_id']
+  }
+  checks {
+    `((leccion_id IS NOT NULL AND nivel_id IS NULL) OR (leccion_id IS NULL AND nivel_id IS NOT NULL))` [name: 'chk_contexto_evaluacion']
+    `total_items > 0 AND aciertos >= 0 AND aciertos <= total_items` [name: 'chk_puntaje_intento']
+    `energia_descontada BETWEEN 0 AND 4` [name: 'chk_energia_descontada']
+  }
+
+  Note: 'Evaluación de una lección O desafío final. Dos FKs compuestas aseguran que variante_id corresponde exactamente a esa lección/nivel, no a un repaso. Figma: lección 5 ejercicios (mínimo 4); desafío 8 (mínimo 6). Validación, energía y XP en Spring Boot, sin sobrescribir intentos cerrados.'
+}
+
+Table sesiones_repaso {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  variante_id uuid [not null]
+  tipo_juego varchar(20) [not null]
+  modo varchar(20) [not null, note: 'general | por_nivel']
+  nivel_id uuid [note: 'Solo para repaso por nivel']
+  estado varchar(20) [not null]
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_expiracion timestamptz [not null, note: 'Expira 30 minutos despues de iniciar salvo termino anticipado']
+  fecha_completado timestamptz
+  resultado jsonb
+  estado_juego jsonb [not null, note: 'Estado de quiz, letras/errores, palabras encontradas; actualizado de manera atomica']
+  recompensa_otorgada boolean [not null, default: false]
+
+  indexes {
+    (usuario_id, fecha_creacion) [name: 'idx_repaso_usuario_fecha']
+    (usuario_id, id) [unique, name: 'uq_sesiones_usuario_id']
+  }
+
+  checks {
+    `modo IN ('general', 'por_nivel')` [name: 'chk_repaso_modo']
+    `((modo = 'general' AND nivel_id IS NULL) OR (modo = 'por_nivel' AND nivel_id IS NOT NULL))` [name: 'chk_repaso_nivel']
+  }
+
+  Note: 'Repasos de Figma: quiz, sopa de letras o ahorcado; sin gastar energía. No borrar sesiones con eventos_xp referenciados. La variante referenciada debe ser del contexto repaso (validar en Spring Boot/SQL).'
+}
+
+// 5. GAMIFICACIÓN: ENERGIA, XP E INSIGNIAS
+Table estado_energia {
+  usuario_id uuid [pk]
+  energia_actual int [not null, default: 4]
+  proxima_recarga_en timestamptz
+  fecha_ultima_actualizacion timestamptz [not null, default: `now()`]
+  version_optimista int [not null, default: 0]
+
+  checks {
+    `energia_actual BETWEEN 0 AND 4` [name: 'chk_energia_0_a_4']
+    `version_optimista >= 0` [name: 'chk_version_optimista']
+  }
+
+  Note: 'Recarga lazy basada en reloj del servidor: +1 cada 6 h, maximo 4. Las actualizaciones deben ser transaccionales.'
+}
+
+Table eventos_xp {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  tipo_recompensa varchar(30) [not null]
+  clave_origen varchar(120) [not null]
+  cantidad int [not null]
+  fecha_otorgamiento timestamptz [not null, default: `now()`]
+  referencia_intento_id uuid
+  referencia_sesion_id uuid
+
+  indexes {
+    (usuario_id, clave_origen) [unique, name: 'uq_evento_xp_usuario_origen']
+    (usuario_id, fecha_otorgamiento) [name: 'idx_eventos_xp_fecha']
+  }
+  checks {
+    `cantidad <> 0` [name: 'chk_cantidad_xp_no_cero']
+    `NOT (referencia_intento_id IS NOT NULL AND referencia_sesion_id IS NOT NULL)` [name: 'chk_xp_un_origen']
+  }
+
+  Note: 'Libro de recompensas con origen único. Las FKs compuestas incluyen usuario_id para impedir que un usuario apunte por error a intentos o repasos de otra cuenta. Recompensas únicas de primera aprobación en Spring Boot.'
+}
+
+Table insignias {
+  id varchar(32) [pk]
+  nombre varchar(100) [not null]
+  descripcion text [not null]
+  icono varchar(100)
+  regla_desbloqueo text [not null]
+  orden_visual int [not null]
+  activa boolean [not null, default: true]
+}
+
+Table insignias_usuario {
+  id uuid [pk]
+  usuario_id uuid [not null]
+  insignia_id varchar(32) [not null]
+  fecha_obtencion timestamptz [not null, default: `now()`]
+  referencia_origen varchar(200)
+
+  indexes {
+    (usuario_id, insignia_id) [unique, name: 'uq_insignia_por_usuario']
+    (usuario_id, fecha_obtencion) [name: 'idx_insignias_recientes']
+  }
+
+  Note: 'Permite consultar las ultimas tres insignias obtenidas en Home.'
+}
+
+// RELACIONES
+Ref: aceptaciones_legales.usuario_id > usuarios.id [delete: cascade]
+Ref: aceptaciones_legales.documento_version_id > versiones_documentos_legales.id
+Ref: registros_privacidad.usuario_id > usuarios.id [delete: cascade]
+Ref: registros_privacidad.documento_version_id > versiones_documentos_legales.id
+Ref: solicitudes_arco.usuario_id > usuarios.id [delete: set null]
+Ref: eventos_solicitud_arco.solicitud_id > solicitudes_arco.id [delete: cascade]
+
+Ref: lecciones.nivel_id > niveles.id
+Ref: versiones_leccion.leccion_id > lecciones.id
+Ref: lecciones.(id, version_vigente_id) > versiones_leccion.(leccion_id, id) // La versión vigente es de esa lección
+
+Ref: variantes_actividad.leccion_id > lecciones.id
+Ref: variantes_actividad.nivel_id > niveles.id
+Ref: variantes_fuentes.variante_id > variantes_actividad.id
+Ref: variantes_fuentes.version_leccion_id > versiones_leccion.id
+
+Ref: progreso_leccion.usuario_id > usuarios.id [delete: cascade]
+Ref: progreso_leccion.leccion_id > lecciones.id
+Ref: progreso_leccion.(leccion_id, version_aprobada_id) > versiones_leccion.(leccion_id, id) // Versión aprobada pertenece a la lección
+Ref: progreso_nivel.usuario_id > usuarios.id [delete: cascade]
+Ref: progreso_nivel.nivel_id > niveles.id
+
+Ref: intentos_evaluacion.usuario_id > usuarios.id [delete: cascade]
+Ref: intentos_evaluacion.(variante_id, leccion_id) > variantes_actividad.(id, leccion_id)
+Ref: intentos_evaluacion.(variante_id, nivel_id) > variantes_actividad.(id, nivel_id)
+Ref: intentos_evaluacion.leccion_id > lecciones.id
+Ref: intentos_evaluacion.nivel_id > niveles.id
+
+Ref: sesiones_repaso.usuario_id > usuarios.id [delete: cascade]
+Ref: sesiones_repaso.variante_id > variantes_actividad.id
+Ref: sesiones_repaso.nivel_id > niveles.id
+
+Ref: estado_energia.usuario_id > usuarios.id [delete: cascade]
+Ref: eventos_xp.usuario_id > usuarios.id [delete: cascade]
+Ref: eventos_xp.(usuario_id, referencia_intento_id) > intentos_evaluacion.(usuario_id, id)
+Ref: eventos_xp.(usuario_id, referencia_sesion_id) > sesiones_repaso.(usuario_id, id)
+Ref: insignias_usuario.usuario_id > usuarios.id [delete: cascade]
+Ref: insignias_usuario.insignia_id > insignias.id
+
+// REF V6: sesiones de autenticación, evaluación preparada e idempotencia
+Ref: sesiones_autenticacion.usuario_id > usuarios.id [delete: cascade]
+Ref: sesiones_evaluacion.usuario_id > usuarios.id [delete: cascade]
+Ref: sesiones_evaluacion.variante_id > variantes_actividad.id
+Ref: sesiones_evaluacion.leccion_id > lecciones.id
+Ref: sesiones_evaluacion.nivel_id > niveles.id
+Ref: intentos_evaluacion.sesion_evaluacion_id > sesiones_evaluacion.id
+Ref: registros_idempotencia.usuario_id > usuarios.id [delete: cascade]
+
+// AGRUPACIONES VISUALES (no crean tablas adicionales)
+TableGroup cuentas_y_legal [color: #7C8AA6] {
+  sesiones_autenticacion
+  usuarios
+  versiones_documentos_legales
+  aceptaciones_legales
+  registros_privacidad
+  solicitudes_arco
+  eventos_solicitud_arco
+}
+
+TableGroup contenido [color: #35C575] {
+  niveles
+  lecciones
+  versiones_leccion
+}
+
+TableGroup actividades_ia [color: #8EBA95] {
+  variantes_actividad
+  variantes_fuentes
+}
+
+TableGroup aprendizaje [color: #638FB0] {
+  sesiones_evaluacion
+  registros_idempotencia
+  progreso_leccion
+  progreso_nivel
+  intentos_evaluacion
+}
+
+TableGroup juegos_repaso [color: #CFAB75] {
+  sesiones_repaso
+}
+
+TableGroup gamificacion [color: #9E86C0] {
+  estado_energia
+  eventos_xp
+  insignias
+  insignias_usuario
+}
+
+// POLITICAS Y REGLAS QUE REQUIEREN IMPLEMENTACION REAL EN SPRING BOOT/SQL:
+// 1) Figma / Registro: separar casilla de aceptacion de TERMINOS de confirmacion
+//    de lectura del AVISO. Un aviso mostrado (aviso_presentado) NO es por si solo
+//    un consentimiento. La casilla de lectura produce aviso_lectura_confirmada.
+//    Si no se aceptan los terminos no se crea la cuenta y no se guarda rechazo con PII.
+//    No inventar finalidades opcionales: no se usa publicidad ni venta de datos.
+// 2) Datos legales: usar solo versiones publicadas y conservar texto exacto,
+//    huella hash y fecha. En aceptaciones_legales validar que tipo=terminos;
+//    en registros_privacidad validar que tipo=privacidad. Usar trigger o regla backend.
+//    Una version activa por tipo de documento: crear UNIQUE INDEX parcial en SQL.
+// 3) Cuenta: solo editar nombre en Perfil; cambiar contrasena al verificar
+//    la anterior. No habilitar cambiar correo ni edad en esa pantalla.
+// 4) Niveles: 4 niveles, 4 lecciones por nivel y orden secuencial.
+//    No basta el CHECK(1..4): asegurar que el catalogo se cargue correctamente.
+//    La actividad final de leccion usa 5 ejercicios; aprobar desde 4 aciertos.
+//    El desafio usa 8 ejercicios tipo quiz; aprobar desde 6.
+// 5) Versionado: crear nuevas filas inmutables al editar conceptos y ejemplos.
+//    Las FKs compuestas impiden asociar una version ajena a la leccion.
+//    Generar nuevas variantes sobre la version vigente y conservar las antiguas.
+// 6) Variantes: el backend comprueba que el tipo de variante coincide con
+//    intentos o sesiones; solo evaluaciones validadas pueden enviarse al cliente.
+//    La clave de respuestas y el resultado final siempre se verifican en servidor.
+// 7) Gamificacion: la recarga es lazy, 1 energia cada 6 horas, maximo 4.
+//    El descuento en intentos fallidos, XP e insignias debe ser atomico e
+//    idempotente. Los repasos no gastan energia y se permite repetirlos.
+//    Los datos del perfil y las 3 insignias mas recientes se obtienen por consulta.
+// 8) Solicitud desde Perfil: el usuario verifica contrasena y confirma eliminar
+//    cuenta. Registrar tipo=cancelacion, origen=eliminar_cuenta_perfil y folio.
+//    Estado restringida/en_bloqueo NO es sustituto del borrado cuando procede.
+//    Suprimir datos personales y progreso en transaccion, mantener catalogos.
+//    La FK solicitudes_arco.usuario_id pasa a NULL; no retener PII innecesaria.
+// 9) ARCO: Figma incluye Aviso y eliminar cuenta, pero actualmente no tiene
+//    formulario específico de acceso/rectificacion/oposicion. Ofrecer un canal
+//    real (correo o vista) y registrar solicitudes con origen=ejercicio_arco.
+//    Definir politica, plazos legales verificables, bloqueo motivado y depuracion
+//    de constancias. NO afirmar que una cuenta debe guardarse 30 dias.
+// 10) Retencion: respaldos no se borran con CASCADE al eliminar de la BD activa.
+//     Definir retencion efectiva en Railway y reaplicar supresiones al restaurar.
+//     La fecha_depuracion_constancia depende de la politica aprobada.
+// 11) Borrado: al eliminar el usuario, los eventos_xp que referencien intentos
+//     o sesiones deben eliminarse primero; posteriormente ON DELETE CASCADE
+//     eliminara datos personales asociados. Auditar dependencias externas.
+// 12) Reglas intertablas adicionales: exigir que variantes_fuentes corresponda
+//     al nivel o leccion de la variante; que una sesion de repaso use una variante
+//     del contexto 'repaso'; y que los eventos de consentimiento sean
+//     coherentes (revocacion solo cuando existio otorgamiento previo).
+// 13) Decisiones técnicas adoptadas para implementación: access JWT 15 min,
+//     refresh opaco rotativo con máximo absoluto 7 días, evaluación preparada 30 min,
+//     partida de repaso 30 min, sin descuento por expiración/abandono.
+//     Primera victoria de repaso: +20 XP una vez por tipo de juego y ámbito
+//     (general o uno de los 4 niveles): 3 x 5 = 15 orígenes maximos,
+//     300 XP de repaso; junto con 1600 + 800 = total máximo 2700 XP.
+//     Estas convenciones cierran la implementación sugerida, NO se deben
+//     presentar retrospectivamente como decisiones acordadas por el equipo.
+// 14) El código DBML v6 describe el modelo lógico, NO crea ni migra las tablas.
+//     Implementar controles de seguridad, endpoints, pruebas y migraciones SQL.
