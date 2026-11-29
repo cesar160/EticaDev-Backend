@@ -21,4 +21,6 @@ public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, 
     Optional<AuthSessionEntity> findByHashForUpdate(@Param("hash") String hash);
 
     List<AuthSessionEntity> findByFamiliaId(UUID familiaId);
+
+    List<AuthSessionEntity> findByUsuarioId(UUID usuarioId);
 }

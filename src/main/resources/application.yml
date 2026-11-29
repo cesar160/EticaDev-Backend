@@ -14,6 +14,9 @@ spring:
     default-property-inclusion: non_null
     serialization:
       write-dates-as-timestamps: false
+    deserialization:
+      # Contrato OpenAPI: additionalProperties=false en todos los DTO de peticion.
+      fail-on-unknown-properties: true
   jpa:
     open-in-view: false
     hibernate:

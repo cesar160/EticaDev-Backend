@@ -12,6 +12,7 @@ import com.eticadev.legal.LegalVersionRepository;
 import com.eticadev.legal.RegistroPrivacidadEntity;
 import com.eticadev.legal.RegistroPrivacidadRepository;
 import com.eticadev.users.UserEntity;
+import com.eticadev.users.UserMapper;
 import com.eticadev.users.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,13 +46,14 @@ public class AuthService {
     private final TokenService tokens;
     private final LoginAttemptLimiter limiter;
     private final AuthSessionRevoker revoker;
+    private final UserMapper userMapper;
     private final Clock clock;
 
     public AuthService(UserRepository users, AuthSessionRepository sessions,
                        LegalVersionRepository legalVersions, AceptacionLegalRepository aceptaciones,
                        RegistroPrivacidadRepository registros, PasswordEncoder passwordEncoder,
                        TokenService tokens, LoginAttemptLimiter limiter, AuthSessionRevoker revoker,
-                       Clock clock) {
+                       UserMapper userMapper, Clock clock) {
         this.users = users;
         this.sessions = sessions;
         this.legalVersions = legalVersions;
@@ -61,6 +63,7 @@ public class AuthService {
         this.tokens = tokens;
         this.limiter = limiter;
         this.revoker = revoker;
+        this.userMapper = userMapper;
         this.clock = clock;
     }
 
@@ -101,7 +104,7 @@ public class AuthService {
 
         registrarEvento(usuario.id, aviso.id, "aviso_presentado", ahora, "registro:" + usuario.id + ":presentado");
         registrarEvento(usuario.id, aviso.id, "aviso_lectura_confirmada", ahora, "registro:" + usuario.id + ":leido");
-        return aUserResponse(usuario);
+        return userMapper.toResponse(usuario);
     }
 
     public AuthResponse login(LoginRequest request, String cabeceraPlataforma, String userAgent) {
@@ -155,7 +158,7 @@ public class AuthService {
                 tokens.hashRefreshToken(nuevoRefresh), ahora, sesion.fechaExpiracionFamilia.toInstant());
         sessions.save(rotada);
         return new AuthResponse(tokens.issueAccessToken(usuario.id, rotada.id), nuevoRefresh,
-                "Bearer", tokens.expiresInSeconds(), aUserResponse(usuario));
+                "Bearer", tokens.expiresInSeconds(), userMapper.toResponse(usuario));
     }
 
     public void logout(UUID sessionId) {
@@ -173,7 +176,7 @@ public class AuthService {
                 tokens.hashRefreshToken(refresh), ahora, ahora.plus(java.time.Duration.ofDays(7)));
         sessions.save(sesion);
         return new AuthResponse(tokens.issueAccessToken(usuario.id, sesion.id), refresh,
-                "Bearer", tokens.expiresInSeconds(), aUserResponse(usuario));
+                "Bearer", tokens.expiresInSeconds(), userMapper.toResponse(usuario));
     }
 
     private AuthSessionEntity nuevaSesion(UUID usuarioId, UUID familia, String plataforma,
@@ -236,18 +239,6 @@ public class AuthService {
             return "android";
         }
         return "web";
-    }
-
-    private UserResponse aUserResponse(UserEntity usuario) {
-        String estado = switch (usuario.estadoCuenta) {
-            case ACTIVA -> "ACTIVE";
-            case "restringida" -> "RESTRICTED";
-            case "en_bloqueo" -> "BLOCKED";
-            default -> "RESTRICTED";
-        };
-        return new UserResponse(usuario.id, usuario.nombre, usuario.correoOriginal,
-                usuario.edadDeclarada, estado,
-                usuario.fechaCreacion.toInstant(), usuario.fechaActualizacion.toInstant());
     }
 
     private ApiException noAutorizado() {
