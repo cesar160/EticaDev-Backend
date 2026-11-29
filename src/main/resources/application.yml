@@ -35,6 +35,9 @@ springdoc:
     path: /swagger-ui.html
 
 eticadev:
+  arco:
+    # Valor técnico para responseDueAt; NO constituye un plazo legal. Debe fijarse con revisión jurídica.
+    response-days: ${ETICADEV_ARCO_RESPONSE_DAYS:0}
   jwt:
     # Sin valor por defecto: en local/test se genera una clave efimera en memoria;
     # en produccion ETICADEV_JWT_SECRET es obligatoria (minimo 32 bytes).
