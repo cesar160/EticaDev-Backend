@@ -35,6 +35,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex,
                                                         HttpServletRequest request) {
         // El detalle SQL puede contener datos internos: solo se expone un codigo generico.
+        log.warn("Conflicto de integridad requestId={}: {}", requestId(request), ex.getMostSpecificCause().getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .header("X-Request-ID", requestId(request))
                 .body(ApiError.of("CONFLICT", "La operación entra en conflicto con el estado actual.",

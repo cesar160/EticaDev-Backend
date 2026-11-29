@@ -49,6 +49,24 @@ public class TokenService {
         return (int) (properties.getAccessMinutes() * 60);
     }
 
+    /** Token de evaluación de un solo uso: jti único, usuario, variante, ámbito y caducidad. */
+    public String issueAssessmentToken(UUID userId, UUID jti, UUID variantId, String scope,
+                                       UUID resourceId, Instant expira) {
+        Instant ahora = clock.instant();
+        return Jwts.builder()
+                .issuer(properties.getIssuer())
+                .audience().add(properties.getAudience()).and()
+                .subject(userId.toString())
+                .id(jti.toString())
+                .issuedAt(Date.from(ahora))
+                .expiration(Date.from(expira))
+                .claim("variantId", variantId.toString())
+                .claim("scope", scope)
+                .claim("resourceId", resourceId.toString())
+                .signWith(key)
+                .compact();
+    }
+
     public String newRefreshToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
