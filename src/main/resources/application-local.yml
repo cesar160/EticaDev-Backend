@@ -1,0 +1,8 @@
+# Perfil local de desarrollo (Integrante 3).
+# El paquete legal v1.0 se entrega como BORRADOR (marcadores [[...]]). Para la demo ante el
+# profesor se usan documentos DEMO, con aviso academico visible y cuentas ficticias.
+# Los borradores crudos NO se sirven: el flag de demostracion es el unico habilitado aqui.
+eticadev:
+  legal:
+    allow-drafts: false
+    allow-demo: true

@@ -1,0 +1,75 @@
+# Configuracion comun de la API (Integrante 3).
+# Los valores de BD/Flyway viven en application-db.yml (perfil 'db', entregado por el Integrante 1).
+# Los secretos se suministran siempre por variables de entorno, nunca en este archivo.
+spring:
+  application:
+    name: eticadev-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+    group:
+      local: db
+      test: db
+      prod: db
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      # Contrato OpenAPI: additionalProperties=false en todos los DTO de peticion.
+      fail-on-unknown-properties: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+eticadev:
+  cors:
+    # Lista separada por comas; vacío desactiva CORS. En producción se suministra por entorno.
+    allowed-origins: ${ETICADEV_CORS_ORIGINS:}
+  legal:
+    # Tres estados: BORRADOR, DEMO y PUBLICADO. Ni borradores ni ejemplos academicos
+    # se sirven en produccion; los valores por defecto son siempre false.
+    allow-drafts: ${ETICADEV_ALLOW_DRAFTS:false}
+    allow-demo: ${ETICADEV_ALLOW_DEMO:false}
+    # Aprobacion real: sin estos datos la activacion en produccion queda bloqueada.
+    # No se registran valores en logs, solo los nombres de los campos ausentes.
+    aprobacion:
+      responsable: ${ETICADEV_LEGAL_RESPONSABLE:}
+      domicilio: ${ETICADEV_LEGAL_DOMICILIO:}
+      correo-arco: ${ETICADEV_LEGAL_ARCO_EMAIL:}
+      proveedores: ${ETICADEV_LEGAL_PROVEEDORES:}
+      revision-legal-aprobada: ${ETICADEV_LEGAL_REVISION_APROBADA:false}
+  demo:
+    # En modo demostracion solo se crean cuentas ficticias ( dominios permitidos ).
+    email-domains: ${ETICADEV_DEMO_EMAIL_DOMAINS:ejemplo.com,example.com,ficticio.com,demo.local,test.local}
+  arco:
+    # Valor técnico para responseDueAt; NO constituye un plazo legal. Debe fijarse con revisión jurídica.
+    response-days: ${ETICADEV_ARCO_RESPONSE_DAYS:0}
+  jwt:
+    # Sin valor por defecto: en local/test se genera una clave efimera en memoria;
+    # en produccion ETICADEV_JWT_SECRET es obligatoria (minimo 32 bytes).
+    secret: ${ETICADEV_JWT_SECRET:}
+    issuer: eticadev-backend
+    audience: eticadev-app
+    access-minutes: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
