@@ -4,7 +4,7 @@
 
 **Listo para desplegar (código):**
 - API Spring Boot 3.3.5 / Java 21 con los **35 paths / 37 operaciones** del OpenAPI v1.
-- 84 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
+- 90 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
 - Prueba de humo local: 33/33 comprobaciones OK (registro, login, evaluaciones, juegos, ARCO).
 - Colección Postman completa en `postman/` y generador local demo para probar sin Groq.
 - Perfil `prod`, `Procfile`, `spring-boot-maven-plugin` y esta guía.
@@ -12,14 +12,14 @@
 **Entorno local que se deja funcionando:**
 - Backend: `http://localhost:8080` (PID anotado en la sesión; health `UP`).
 - PostgreSQL Docker: contenedor `eticadev-postman`, base `eticadev`, usuario/clave `eticadev`.
-- Migraciones V1–V8 aplicadas; documentos legales de prueba sembrados.
+- Migraciones V1–V8 aplicadas; documentos legales reales v1.0 sembrados como **borradores** (`1.0.0-draft`, con marcadores `[[...]]`).
 
 **Pendiente antes de producción (externo):**
 1. Credenciales de Railway y PostgreSQL.
 2. `ETICADEV_JWT_SECRET` real (≥32 bytes).
 3. Dominio/CORS de la Web (Integrante 2).
 4. Módulo `com.eticadev.ai` del Integrante 2 + `GROQ_API_KEY` (hoy: 503 controlado).
-5. Textos legales reales, responsable y canal ARCO; aprobación académica del contenido v1.
+5. Textos legales **aprobados** (los v1.0 entregados son borradores con marcadores), responsable y canal ARCO; ver `docs/INTEGRACION_LEGAL_I3.md`.
 6. Ratificación formal de TTL/XP (15 min, 7 días, 30 min, +20 XP por ámbito).
 7. Subir el código a GitHub: hoy las ramas SB-01..SB-10 son **locales** (decisión del equipo: sin push).
 
@@ -103,7 +103,7 @@ En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `http
 
 ## 7. Antes de abrir al público
 
-1. **Documentos legales reales**: insertar versiones activas de Términos y Aviso en `versiones_documentos_legales` con `hash_contenido` SHA-256 real. La plantilla de prueba está en `postman/seed-postman.sql`, pero **no usarla en producción**.
+1. **Documentos legales aprobados**: sustituir los marcadores `[[...]]` del paquete v1.0 por datos reales verificados, obtener autorización, fijar fecha de publicación e insertar versiones activas en `versiones_documentos_legales` con `hash_contenido` SHA-256 real. `postman/seed-postman.sql` contiene los **borradores** y **no debe usarse en producción** (ver `docs/INTEGRACION_LEGAL_I3.md`).
 2. **Responsable y canal ARCO reales**: sin datos inventados.
 3. **Contenido educativo**: el catálogo v1 está cargado pero pendiente de aprobación académica; servirse como vigente, no presentarlo como aprobado.
 4. **Ratificar convenciones** (JWT 15 min, refresh 7 días, sesión 30 min, +20 XP por juego/ámbito).

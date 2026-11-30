@@ -38,6 +38,10 @@ eticadev:
   cors:
     # Lista separada por comas; vacío desactiva CORS. En producción se suministra por entorno.
     allowed-origins: ${ETICADEV_CORS_ORIGINS:}
+  legal:
+    # Borradores del paquete v1.0 (texto con marcadores [[...]]): solo desarrollo.
+    # Por defecto false; el perfil 'local' lo habilita. Nunca habilitar en 'prod'.
+    allow-drafts: ${ETICADEV_ALLOW_DRAFTS:false}
   arco:
     # Valor técnico para responseDueAt; NO constituye un plazo legal. Debe fijarse con revisión jurídica.
     response-days: ${ETICADEV_ARCO_RESPONSE_DAYS:0}

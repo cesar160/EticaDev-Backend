@@ -6,7 +6,8 @@ Esta carpeta contiene todo para ejecutar los **35 paths / 37 operaciones** en lo
 |---|---|
 | `EticaDev.postman_collection.json` | Colección con 57 peticiones organizadas en 8 carpetas (incluye respuestas esperadas y scripts que capturan tokens/IDs). |
 | `EticaDev.postman_environment.json` | Entorno `ÉticaDev Local` con `baseUrl`, IDs de prueba y variables de token. |
-| `seed-postman.sql` | Documentos legales **de demostración** necesarios para poder registrar usuarios. |
+| `seed-postman.sql` | Documentos legales **reales en estado borrador**, necesarios para poder registrar usuarios. |
+| `generar_seed_legal.py` | Regenera `seed-postman.sql` desde `../documentos_legales_plantilla.json` (fuente única de verdad). |
 | `generate_collection.py` | Generador de los dos JSON (solo si quieres modificar la colección). |
 
 > En el perfil `local` hay un generador determinista (`LocalDemoActivityGenerator`) que simula la IA.
@@ -21,13 +22,27 @@ docker run --name eticadev-postman `
   -p 5432:5432 -d postgres:16
 ```
 
-## 2. Sembrar los documentos legales de prueba
+## 2. Sembrar los documentos legales (borradores v1.0)
 
 ```powershell
 Get-Content postman\seed-postman.sql | docker exec -i eticadev-postman psql -U eticadev -d eticadev
 ```
 
-Sin esto, `POST /auth/register` responde 409 `STALE_LEGAL_DOCUMENT` (correcto: no hay documentos reales).
+Sin esto, `POST /auth/register` responde 409 `STALE_LEGAL_DOCUMENT` (no hay documentos vigentes).
+
+Los textos sembrados son los del paquete legal v1.0: **borradores con marcadores `[[...]]`**,
+versión `1.0.0-draft` y hash SHA-256 verificado. El perfil `local` habilita
+`eticadev.legal.allow-drafts=true`, por lo que la API los sirve solo para desarrollo.
+En `test` y `prod` el flag es `false`: sin versión publicada, `/legal/documents/current`
+responde 404 y el registro responde 409. Si cambia el paquete legal, regenera la semilla:
+
+```powershell
+python postman\generar_seed_legal.py
+```
+
+`activo=true` en la semilla es exclusivamente para satisfacer las guardas de la migración V6
+(aceptaciones y registros de privacidad exigen documento activo). **No significa que los
+textos estén aprobados ni publicados.** Ver `docs/INTEGRACION_LEGAL_I3.md`.
 
 ## 3. Arrancar el backend
 
@@ -68,5 +83,5 @@ Los scripts `test` guardan automáticamente `accessToken`, `refreshToken`, `asse
 - Los correos son aleatorios (`{{$guid}}`); no necesitas limpiar usuarios entre ejecuciones.
 - La victoria de repaso entrega +20 XP solo la primera vez; la segunda partida del collection dará 0 XP por diseño.
 - `POST /users/me/deletion-request` registra la solicitud pero **no restringe la cuenta ni borra datos** (requiere resolución legal real).
-- Los textos legales sembrados son de prueba, **no documentos legales válidos**.
+- Los textos legales sembrados son los borradores reales v1.0, **no están autorizados para publicación**.
 - Para generación real hace falta el módulo `ai/` del Integrante 2 y `GROQ_API_KEY`; hasta entonces el perfil `local` usa el simulador y `prod` devuelve 503 controlado.

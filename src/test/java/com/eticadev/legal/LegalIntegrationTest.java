@@ -63,6 +63,26 @@ class LegalIntegrationTest extends PostgresSpringBaseTest {
     }
 
     @Test
+    void borradoresNuncaSeSirvenSinElFlagDeDesarrollo() throws Exception {
+        UUID borrador = UUID.randomUUID();
+        // Solo puede haber una version activa por tipo: se retira la publicable antes de poner el borrador.
+        jdbcTemplate.execute("UPDATE versiones_documentos_legales SET activo = false "
+                + "WHERE id = '" + TERMS_ACTIVOS + "'");
+        jdbcTemplate.update("INSERT INTO versiones_documentos_legales "
+                        + "(id, tipo_documento, version_documento, contenido, hash_contenido, fecha_publicacion, activo) "
+                        + "VALUES (?, ?, ?, ?, ?, now(), true)",
+                borrador, "terminos", "1.0.0-draft", "Borrador [[NOMBRE DEL RESPONSABLE]]",
+                LegalDocumentIntegrity.sha256("Borrador [[NOMBRE DEL RESPONSABLE]]"));
+        mockMvc.perform(get("/api/v1/legal/documents/current").param("type", "TERMS"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mockMvc.perform(get("/api/v1/legal/documents/{id}", borrador))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
     void consultaPorIdDevuelveVersionHistoricaYDesconocidaEs404() throws Exception {
         mockMvc.perform(get("/api/v1/legal/documents/{id}", TERMS_HISTORICOS))
                 .andExpect(status().isOk())

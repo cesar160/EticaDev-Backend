@@ -1,0 +1,8 @@
+# Perfil local de desarrollo (Integrante 3).
+# Los textos legales entregados v1.0 son BORRADORES: tienen marcadores [[...]] y no
+# estan autorizados para publicacion. Se permiten aqui unicamente para probar la API
+# (registro, lectura de versiones) con Postman. El perfil 'prod' NO hereda este valor:
+# eticadev.legal.allow-drafts sigue en false por defecto fuera de 'local'.
+eticadev:
+  legal:
+    allow-drafts: true

@@ -7,6 +7,7 @@ import com.eticadev.auth.dto.UserResponse;
 import com.eticadev.common.ApiException;
 import com.eticadev.legal.AceptacionLegalEntity;
 import com.eticadev.legal.AceptacionLegalRepository;
+import com.eticadev.legal.LegalDocumentIntegrity;
 import com.eticadev.legal.LegalVersionEntity;
 import com.eticadev.legal.LegalVersionRepository;
 import com.eticadev.legal.RegistroPrivacidadEntity;
@@ -14,6 +15,7 @@ import com.eticadev.legal.RegistroPrivacidadRepository;
 import com.eticadev.users.UserEntity;
 import com.eticadev.users.UserMapper;
 import com.eticadev.users.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -48,12 +50,14 @@ public class AuthService {
     private final AuthSessionRevoker revoker;
     private final UserMapper userMapper;
     private final Clock clock;
+    private final boolean permitirBorradores;
 
     public AuthService(UserRepository users, AuthSessionRepository sessions,
                        LegalVersionRepository legalVersions, AceptacionLegalRepository aceptaciones,
                        RegistroPrivacidadRepository registros, PasswordEncoder passwordEncoder,
                        TokenService tokens, LoginAttemptLimiter limiter, AuthSessionRevoker revoker,
-                       UserMapper userMapper, Clock clock) {
+                       UserMapper userMapper, Clock clock,
+                       @Value("${eticadev.legal.allow-drafts:false}") boolean permitirBorradores) {
         this.users = users;
         this.sessions = sessions;
         this.legalVersions = legalVersions;
@@ -65,6 +69,7 @@ public class AuthService {
         this.revoker = revoker;
         this.userMapper = userMapper;
         this.clock = clock;
+        this.permitirBorradores = permitirBorradores;
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -203,7 +208,9 @@ public class AuthService {
     private LegalVersionEntity versionVigente(UUID id, String tipoEsperado) {
         LegalVersionEntity version = legalVersions.findById(id).orElseThrow(() -> new ApiException(
                 HttpStatus.CONFLICT, "STALE_LEGAL_DOCUMENT", "El documento legal no es vigente."));
-        if (!tipoEsperado.equals(version.tipoDocumento) || !version.activo) {
+        boolean borrador = LegalDocumentIntegrity.esBorrador(version.contenido, version.versionDocumento);
+        if (!tipoEsperado.equals(version.tipoDocumento) || !version.activo
+                || (borrador && !permitirBorradores)) {
             throw new ApiException(HttpStatus.CONFLICT, "STALE_LEGAL_DOCUMENT",
                     "El documento legal no es vigente.");
         }
