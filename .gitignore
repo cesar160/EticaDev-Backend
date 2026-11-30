@@ -3,3 +3,5 @@ target/
 .DS_Store
 .idea/
 *.iml
+# Copias que Postman guarda automaticamente en la carpeta de trabajo
+postman/postman/

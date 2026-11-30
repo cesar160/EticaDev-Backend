@@ -1,56 +1,145 @@
-# Despliegue del backend — Integrante 3
+# Guía detallada de despliegue — Integrante 3
 
-## Estado
-API Spring Boot 3.3.5 / Java 21 con los **35 paths / 37 operaciones** del contrato `openapi.yaml`.
-Las migraciones Flyway V1–V8 son propiedad del Integrante 1 y **no se editan aquí**.
-El generador de IA real (`com.eticadev.ai`) es propiedad del Integrante 2; hoy existe un puerto
-interno con adaptador "no disponible" (503 controlado) y dobles de prueba.
+## 1. Estado actual
 
-## Build y pruebas (local)
+**Listo para desplegar (código):**
+- API Spring Boot 3.3.5 / Java 21 con los **35 paths / 37 operaciones** del OpenAPI v1.
+- 84 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
+- Prueba de humo local: 33/33 comprobaciones OK (registro, login, evaluaciones, juegos, ARCO).
+- Colección Postman completa en `postman/` y generador local demo para probar sin Groq.
+- Perfil `prod`, `Procfile`, `spring-boot-maven-plugin` y esta guía.
+
+**Entorno local que se deja funcionando:**
+- Backend: `http://localhost:8080` (PID anotado en la sesión; health `UP`).
+- PostgreSQL Docker: contenedor `eticadev-postman`, base `eticadev`, usuario/clave `eticadev`.
+- Migraciones V1–V8 aplicadas; documentos legales de prueba sembrados.
+
+**Pendiente antes de producción (externo):**
+1. Credenciales de Railway y PostgreSQL.
+2. `ETICADEV_JWT_SECRET` real (≥32 bytes).
+3. Dominio/CORS de la Web (Integrante 2).
+4. Módulo `com.eticadev.ai` del Integrante 2 + `GROQ_API_KEY` (hoy: 503 controlado).
+5. Textos legales reales, responsable y canal ARCO; aprobación académica del contenido v1.
+6. Ratificación formal de TTL/XP (15 min, 7 días, 30 min, +20 XP por ámbito).
+7. Subir el código a GitHub: hoy las ramas SB-01..SB-10 son **locales** (decisión del equipo: sin push).
+
+---
+
+## 2. Generar el secreto JWT
+
+En tu terminal (no en el repo):
+
 ```powershell
-mvn -B test
-mvn -B package -DskipTests
+python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
 ```
-Perfil por defecto: `local` (incluye `db`). Requiere Docker para Testcontainers en las pruebas.
 
-## Perfiles
-| Perfil | Uso |
+Copia el resultado y guárdalo solo en Railway → Variables → `ETICADEV_JWT_SECRET`.
+`JwtConfig` lo decodifica desde Base64; si lo pones en texto plano debe tener ≥32 bytes.
+
+---
+
+## 3. Crear el proyecto en Railway
+
+1. Entra a https://railway.app → **New Project** → **Empty Project**.
+2. **New Service** → **Database** → **Add PostgreSQL**. Railway crea el servicio (por defecto se llama `Postgres`).
+3. En ese servicio PostgreSQL, pestaña **Variables**, verás `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` y `DATABASE_URL`.
+4. **New Service** → **GitHub Repo** → selecciona `cesar160/EticaDev-Backend`.
+
+> Si el repo no aparece o solo sale `main`, hay que publicar primero la rama:
+> ```powershell
+> git push origin feature/sb-10-contrato
+> ```
+> o fusionar las ramas SB en `main` localmente y hacer push de `main`.
+> **No hice push: necesito tu autorización.**
+
+---
+
+## 4. Configurar variables del servicio backend
+
+En el servicio backend → pestaña **Variables** → agrega una por una (plantilla: `railway.env.example`):
+
+| Variable | Valor |
 |---|---|
-| `local` | Desarrollo; PostgreSQL local configurable, datos de prueba, generador no disponible. |
-| `test` | Pruebas con PostgreSQL real (Testcontainers) y generador falso. |
-| `prod` | `ddl-auto=validate`, Flyway `clean-disabled`, health-check, CORS y secretos por entorno. |
+| `ETICADEV_DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
+| `ETICADEV_DB_USER` | `${{Postgres.PGUSER}}` |
+| `ETICADEV_DB_PASSWORD` | `${{Postgres.PGPASSWORD}}` |
+| `ETICADEV_JWT_SECRET` | El secreto generado en el paso 2 |
+| `ETICADEV_CORS_ORIGINS` | URL de la Web (ej. `https://eticadev-web.up.railway.app`) |
+| `ETICADEV_ARCO_RESPONSE_DAYS` | `0` (valor técnico; no plazo legal) |
 
-## Variables de entorno (nunca en el repositorio)
-| Variable | Uso | Obligatoria en prod |
+> Ajusta el nombre `Postgres` si llamaste de otra forma al servicio de base de datos.
+> `PORT` lo asigna Railway automáticamente; no lo definas.
+> `GROQ_API_KEY` se agregará cuando I2 entregue el adaptador; hoy no se usa.
+
+---
+
+## 5. Health check y arranque
+
+1. En el servicio backend → **Settings** → **Health Check Path** → `/actuator/health`.
+2. Railway detecta Maven por el `pom.xml` y compila con Java 21.
+3. El `Procfile` ejecuta:
+   ```
+   web: java -jar target/eticadev-backend-1.0.0-SNAPSHOT.jar --spring.profiles.active=prod
+   ```
+4. Al arrancar, Flyway aplica V1–V8 automáticamente (**22 tablas** + catálogo v8). No ejecutar migraciones a mano.
+5. En `prod`, `spring.jpa.hibernate.ddl-auto=validate`, `clean-disabled=true`, `baseline-on-migrate=false`.
+
+---
+
+## 6. Verificación post-deploy
+
+Con la URL pública que te da Railway:
+
+```powershell
+curl https://TU-BACKEND.up.railway.app/actuator/health
+curl https://TU-BACKEND.up.railway.app/api/v1/app/rules
+```
+
+Esperado: `{"status":"UP"}` y las reglas (4 niveles, 5/4, 8/6, energía 4, XP 100/200/20).
+
+En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `https://TU-BACKEND.up.railway.app/api/v1` y ejecuta las carpetas. **Ojo:** `POST /auth/register` dará 409 `STALE_LEGAL_DOCUMENT` hasta que se inserten los documentos legales reales (ver paso 7).
+
+---
+
+## 7. Antes de abrir al público
+
+1. **Documentos legales reales**: insertar versiones activas de Términos y Aviso en `versiones_documentos_legales` con `hash_contenido` SHA-256 real. La plantilla de prueba está en `postman/seed-postman.sql`, pero **no usarla en producción**.
+2. **Responsable y canal ARCO reales**: sin datos inventados.
+3. **Contenido educativo**: el catálogo v1 está cargado pero pendiente de aprobación académica; servirse como vigente, no presentarlo como aprobado.
+4. **Ratificar convenciones** (JWT 15 min, refresh 7 días, sesión 30 min, +20 XP por juego/ámbito).
+5. **Groq**: cuando I2 entregue `ai/`, crear el adaptador de `ActivityGenerationPort` y configurar `GROQ_API_KEY`. Hoy las sesiones de evaluación/juego devuelven 503 controlado si no hay variante persistida.
+
+---
+
+## 8. Solución de problemas
+
+| Síntoma | Causa probable | Acción |
 |---|---|---|
-| `ETICADEV_DB_URL` | JDBC de PostgreSQL | Sí |
-| `ETICADEV_DB_USER` | Usuario PostgreSQL | Sí |
-| `ETICADEV_DB_PASSWORD` | Contraseña PostgreSQL | Sí |
-| `ETICADEV_JWT_SECRET` | Clave HMAC ≥32 bytes para access JWT | Sí |
-| `GROQ_API_KEY` | Solo al conectar el adaptador real del Integrante 2 | No hoy |
-| `ETICADEV_CORS_ORIGINS` | Orígenes permitidos separados por comas | No (vacío desactiva CORS) |
-| `ETICADEV_ARCO_RESPONSE_DAYS` | Valor técnico de `responseDueAt`, **no plazo legal** | No (0 por defecto) |
-| `PORT` / `SERVER_PORT` | Puerto HTTP (Railway inyecta `PORT`) | No (8080 por defecto) |
+| App no arranca | `ETICADEV_DB_URL` mal formado o `ETICADEV_JWT_SECRET` corto | Revisar logs de Railway; la URL debe empezar con `jdbc:postgresql://` |
+| `502` en la URL | Health check mal configurado | Confirmar `/actuator/health` |
+| `401` en todo | Token vencido (15 min) o secreto rotado | Hacer login de nuevo |
+| `409 STALE_LEGAL_DOCUMENT` al registrar | No hay documentos legales vigentes | Insertar los documentos reales (paso 7) |
+| Error CORS desde la Web | `ETICADEV_CORS_ORIGINS` vacío o incorrecto | Poner el origen exacto de la Web |
+| `503 GENERATION_UNAVAILABLE` | Sin módulo I2 / sin `GROQ_API_KEY` | Esperado hoy; no es un error de la API |
+| `ddl-auto` create/update en logs | Perfil equivocado | Forzar `--spring.profiles.active=prod` en el `Procfile` |
 
-## Pasos para Railway (sin secretos en el repo)
-1. Crear el proyecto y un servicio PostgreSQL en Railway.
-2. Conectar el repositorio `EticaDev-Backend`. El `Procfile` lanza el perfil `prod`.
-3. Configurar en Railway las variables de la tabla anterior (al menos DB y JWT).
-4. Verificar `GET /actuator/health` → `{"status":"UP"}`.
-5. Verificar `GET /api/v1/app/rules` sin token → 200 con las reglas.
-6. Ejecutar pruebas funcionales Android/Web con las credenciales reales.
+---
 
-## Pendientes externos (no bloquean el código)
-- Claves PostgreSQL, JWT y Groq reales.
-- Textos legales definitivos, identidad del responsable y canal ARCO verificados.
-- Aprobación académica del contenido educativo v1 (ya cargado, servido como vigente).
-- Ratificación formal de convenciones nuevas: JWT 15 min, refresh 7 días, sesión 30 min y +20 XP por `(juego, ámbito)`.
-- Adaptador del Integrante 2 para `ActivityGenerationPort`.
+## 9. Seguridad
 
-## Inconsistencias v6 documentadas (sin editar migraciones)
-- Las descripciones del OpenAPI mencionan DBML v5; se usa v6 (22 tablas).
-- `reviewUniquenessScope` figura como "sujeto a cierre"; se implementó `GAME_TYPE_AND_SCOPE`.
-- Los triggers v6 prohiben `variantes_fuentes` en repaso; la trazabilidad se guarda dentro de
-  `claves_respuesta` (privado del servidor).
-- El contrato no define cabecera de plataforma; se usa `X-Client-Platform: android|web` con
-  fallback por `User-Agent`.
+- Ningún secreto en GitHub: ni en `application*.yml`, ni tests, ni Postman, ni logs.
+- Los tokens JWT se validan por firma, expiración, issuer y audience.
+- Nunca se entregan `answerKey`, `claves_respuesta`, hashes ni tokens de otros usuarios.
+- Rotar `ETICADEV_JWT_SECRET` invalida todos los access tokens. Avísame si hay que hacerlo.
+- La clave de Groq es exclusivamente de servidor; jamás en Android/Web.
+
+---
+
+## 10. Qué haré yo cuando des la orden
+
+1. Publicar/mergear las ramas SB a `main` y hacer push **solo si me autorizas**.
+2. Añadir el adaptador `ActivityGenerationPort` cuando I2 entregue `ai/`.
+3. Ejecutar el despliegue por CLI si me das un token de Railway (o guiarte por la UI si prefieres hacerlo tú).
+4. Verificar `/actuator/health`, `/api/v1/app/rules` y el flujo de registro con documentos legales reales.
+
+**No necesito credenciales para dejar el código listo; sí para el paso 3 en adelante.**
