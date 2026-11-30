@@ -1,4 +1,4 @@
--- Semilla SOLO para demostracion academica en local (Postman).
+-- Semilla SOLO para demostracion academica en local.
 -- Generada desde documentos_legales_plantilla.json (paquete legal v1.0, BORRADOR).
 -- Version 1.0.0-demo: aviso academico visible + texto de ejemplo con marcadores [[...]].
 -- NO son documentos publicados ni aprobados; NO usar en produccion.

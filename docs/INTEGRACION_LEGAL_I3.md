@@ -38,9 +38,9 @@ Android muestren el carácter académico sin duplicar textos.
 ## Cómo ejecutar la demostración
 
 ```powershell
-python postman\generar_seed_legal.py
-docker cp postman\seed-postman.sql eticadev-postman:/tmp/seed-postman.sql
-docker exec eticadev-postman psql -U eticadev -d eticadev -f /tmp/seed-postman.sql
+python scripts\generar_seed_legal.py
+docker cp scripts\seed-legal-demo.sql eticadev-db:/tmp/seed-legal-demo.sql
+docker exec eticadev-db psql -U eticadev -d eticadev -f /tmp/seed-legal-demo.sql
 # backend: SPRING_PROFILES_ACTIVE=local (allow-demo=true, allow-drafts=false)
 GET http://localhost:8080/api/v1/legal/documents/current?type=TERMS
 ```

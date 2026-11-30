@@ -1,4 +1,4 @@
-"""Genera postman/seed-postman.sql con los documentos DEMO para la demostración académica.
+"""Genera scripts/seed-legal-demo.sql con los documentos DEMO para la demostración académica.
 
 Uso (desde cualquier directorio):
     python generar_seed_legal.py
@@ -15,7 +15,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 FUENTE = RAIZ.parent / "documentos_legales_plantilla.json"
-SALIDA = RAIZ / "postman" / "seed-postman.sql"
+SALIDA = RAIZ / "scripts" / "seed-legal-demo.sql"
 IDS = {"terminos": "00000000-0000-4000-8000-000000000080",
        "privacidad": "00000000-0000-4000-8000-000000000090"}
 VERSION_DEMO = "1.0.0-demo"
@@ -45,7 +45,7 @@ def literal_sql(texto: str) -> str:
 def main() -> None:
     paquete = json.loads(FUENTE.read_text(encoding="utf-8"))
     lineas = [
-        "-- Semilla SOLO para demostracion academica en local (Postman).",
+        "-- Semilla SOLO para demostracion academica en local.",
         "-- Generada desde documentos_legales_plantilla.json (paquete legal v1.0, BORRADOR).",
         "-- Version 1.0.0-demo: aviso academico visible + texto de ejemplo con marcadores [[...]].",
         "-- NO son documentos publicados ni aprobados; NO usar en produccion.",

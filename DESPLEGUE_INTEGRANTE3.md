@@ -5,13 +5,12 @@
 **Listo para desplegar (código):**
 - API Spring Boot 3.3.5 / Java 21 con los **35 paths / 37 operaciones** del OpenAPI v1.
 - 98 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
-- Prueba de humo local: 33/33 comprobaciones OK (registro, login, evaluaciones, juegos, ARCO).
-- Colección Postman completa en `postman/` y generador local demo para probar sin Groq.
+- Semilla de documentos DEMO y generador local en `scripts/`; generador determinista de actividades para probar sin Groq.
 - Perfil `prod`, `Procfile`, `spring-boot-maven-plugin` y esta guía.
 
 **Entorno local que se deja funcionando:**
 - Backend: `http://localhost:8080` (PID anotado en la sesión; health `UP`).
-- PostgreSQL Docker: contenedor `eticadev-postman`, base `eticadev`, usuario/clave `eticadev`.
+- PostgreSQL Docker: contenedor `eticadev-db`, base `eticadev`, usuario/clave `eticadev`.
 - Migraciones V1–V8 aplicadas; documentos legales sembrados como **DEMO** (`1.0.0-demo`, aviso académico visible, marcadores ilustrativos) y cuentas ficticias (`@ejemplo.com`).
 
 **Pendiente antes de producción (externo):**
@@ -21,7 +20,7 @@
 4. Módulo `com.eticadev.ai` del Integrante 2 + `GROQ_API_KEY` (hoy: 503 controlado).
 5. Textos legales **aprobados** y las cinco variables de aprobación (responsable, domicilio, correo ARCO, proveedores, revisión legal); sin ellas `prod` bloquea registro y entrega de documentos. Ver `docs/INTEGRACION_LEGAL_I3.md`.
 6. Ratificación formal de TTL/XP (15 min, 7 días, 30 min, +20 XP por ámbito).
-7. Subir el código a GitHub: hoy las ramas SB-01..SB-10 son **locales** (decisión del equipo: sin push).
+7. Merge a `main`: lo hace manualmente el equipo. El trabajo completo está en la rama local `feature/sb-12-legal-demo` (incluye SB-01..SB-12); `feat/database` remoto quedó en SB-10.
 
 ---
 
@@ -97,13 +96,19 @@ curl https://TU-BACKEND.up.railway.app/api/v1/app/rules
 
 Esperado: `{"status":"UP"}` y las reglas (4 niveles, 5/4, 8/6, energía 4, XP 100/200/20).
 
-En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `https://TU-BACKEND.up.railway.app/api/v1` y ejecuta las carpetas. **Ojo:** `POST /auth/register` dará 409 `STALE_LEGAL_DOCUMENT` hasta que se inserten los documentos legales reales (ver paso 7).
+Prueba directa con `curl` (no hay colección ni entorno externo):
+
+```powershell
+curl https://TU-BACKEND.up.railway.app/api/v1/legal/documents/current?type=TERMS
+```
+
+**Ojo:** en `prod`, `POST /auth/register` dará `503 LEGAL_NOT_PUBLISHED` hasta que se inserten documentos aprobados y se configuren las cinco variables de aprobación (ver paso 7).
 
 ---
 
 ## 7. Antes de abrir al público
 
-1. **Documentos legales aprobados**: sustituir los marcadores `[[...]]` del paquete v1.0 por datos reales verificados, obtener autorización, fijar fecha de publicación e insertar versiones PUBLICADO con `hash_contenido` SHA-256 real. Configurar además responsable, domicilio, correo ARCO, proveedores y revisión legal. `postman/seed-postman.sql` contiene ejemplos **DEMO** y **no debe usarse en producción** (ver `docs/INTEGRACION_LEGAL_I3.md`).
+1. **Documentos legales aprobados**: sustituir los marcadores `[[...]]` del paquete v1.0 por datos reales verificados, obtener autorización, fijar fecha de publicación e insertar versiones PUBLICADO con `hash_contenido` SHA-256 real. Configurar además responsable, domicilio, correo ARCO, proveedores y revisión legal. `scripts/seed-legal-demo.sql` contiene ejemplos **DEMO** y **no debe usarse en producción** (ver `docs/INTEGRACION_LEGAL_I3.md`).
 2. **Responsable y canal ARCO reales**: sin datos inventados.
 3. **Contenido educativo**: el catálogo v1 está cargado pero pendiente de aprobación académica; servirse como vigente, no presentarlo como aprobado.
 4. **Ratificar convenciones** (JWT 15 min, refresh 7 días, sesión 30 min, +20 XP por juego/ámbito).
@@ -129,7 +134,7 @@ En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `http
 
 ## 9. Seguridad
 
-- Ningún secreto en GitHub: ni en `application*.yml`, ni tests, ni Postman, ni logs.
+- Ningún secreto en GitHub: ni en `application*.yml`, ni en tests, ni en logs.
 - Los tokens JWT se validan por firma, expiración, issuer y audience.
 - Nunca se entregan `answerKey`, `claves_respuesta`, hashes ni tokens de otros usuarios.
 - Rotar `ETICADEV_JWT_SECRET` invalida todos los access tokens. Avísame si hay que hacerlo.
@@ -139,7 +144,7 @@ En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `http
 
 ## 10. Qué haré yo cuando des la orden
 
-1. Publicar/mergear las ramas SB a `main` y hacer push **solo si me autorizas**.
+1. El merge a `main` lo hace manualmente el equipo; yo solo preparo y verifico las ramas.
 2. Añadir el adaptador `ActivityGenerationPort` cuando I2 entregue `ai/`.
 3. Ejecutar el despliegue por CLI si me das un token de Railway (o guiarte por la UI si prefieres hacerlo tú).
 4. Verificar `/actuator/health`, `/api/v1/app/rules` y el flujo de registro con documentos legales reales.

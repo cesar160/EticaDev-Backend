@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Generador determinista SOLO para el perfil local. Permite probar la API con Postman
- * sin Groq ni credenciales. Nunca se activa en tests (usan dobles) ni en produccion.
+ * Generador determinista SOLO para el perfil local. Permite probar la API sin Groq ni
+ * credenciales. Nunca se activa en tests (usan dobles) ni en produccion.
  */
 @Component
 @Profile("local")
