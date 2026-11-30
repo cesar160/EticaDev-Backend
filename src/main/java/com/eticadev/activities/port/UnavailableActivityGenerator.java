@@ -1,5 +1,6 @@
 package com.eticadev.activities.port;
 
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component;
  * real devuelve error controlado (503) en lugar de inventar contenido.
  */
 @Component
+@Profile("!local")
 public class UnavailableActivityGenerator implements ActivityGenerationPort {
 
     @Override

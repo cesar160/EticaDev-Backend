@@ -1,0 +1,1614 @@
+{
+  "info": {
+    "name": "ÉticaDev API — Pruebas locales",
+    "description": "Colección para probar los 35 paths del contrato v1 en local. Ejecutar las carpetas en orden.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 - Setup (ejecutar primero)",
+      "item": [
+        {
+          "name": "GET /app/rules (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/app/rules",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /legal/documents/current (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/legal/documents/current?type=TERMS",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /legal/documents/{id} (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/legal/documents/{{termsVersionId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario Postman\",\n  \"email\": \"postman-{{$guid}}@ejemplo.com\",\n  \"age\": 20,\n  \"password\": \"DemoPass2026!\",\n  \"legal\": {\n    \"termsVersionId\": \"{{termsVersionId}}\",\n    \"termsAccepted\": true,\n    \"privacyNoticeVersionId\": \"{{privacyNoticeVersionId}}\",\n    \"privacyNoticeAcknowledged\": true,\n    \"optionalConsents\": []\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"demoEmail\", pm.response.json().email); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login (guarda tokens)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"DemoPass2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) {",
+                  "  var j = pm.response.json();",
+                  "  pm.environment.set(\"accessToken\", j.accessToken);",
+                  "  pm.environment.set(\"refreshToken\", j.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh (rota tokens)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) {",
+                  "  var j = pm.response.json();",
+                  "  pm.environment.set(\"accessToken\", j.accessToken);",
+                  "  pm.environment.set(\"refreshToken\", j.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /levels (guarda levelId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/levels"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "var items = pm.response.json().items;",
+                  "if (items.length) { pm.environment.set(\"levelId\", items[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /levels/{id} (guarda lessonId1..4)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/levels/{{levelId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "var lessons = pm.response.json().lessons;",
+                  "for (var i = 0; i < Math.min(4, lessons.length); i++) {",
+                  "  pm.environment.set(\"lessonId\" + (i + 1), lessons[i].id);",
+                  "}",
+                  "if (lessons.length) { pm.environment.set(\"lessonId\", lessons[0].id); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Cuenta y documentos legales",
+      "item": [
+        {
+          "name": "GET /users/me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /users/me (solo nombre)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/users/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /legal/documents/current",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/legal/documents/current?type=PRIVACY_NOTICE",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Contenido y progreso",
+      "item": [
+        {
+          "name": "GET /home",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/home"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /levels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/levels"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /levels/{levelId}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/levels/{{levelId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /lessons/{lessonId}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/lessons/{{lessonId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/progress"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Evaluaciones (preparar y enviar)",
+      "item": [
+        {
+          "name": "Lección 1: preparar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/lessons/{{lessonId1}}/assessment-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"assessmentToken\", pm.response.json().assessmentToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 1: enviar 4/5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/evaluations/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assessmentToken\": \"{{assessmentToken}}\",\n  \"answers\": [\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q0\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q1\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q2\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q3\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q4\",\n      \"optionId\": \"b\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) { pm.environment.set(\"attemptId\", pm.response.json().attemptId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 2: preparar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/lessons/{{lessonId2}}/assessment-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"assessmentToken\", pm.response.json().assessmentToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 2: enviar 4/5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/evaluations/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assessmentToken\": \"{{assessmentToken}}\",\n  \"answers\": [\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q0\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q1\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q2\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q3\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q4\",\n      \"optionId\": \"b\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) { pm.environment.set(\"attemptId\", pm.response.json().attemptId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 3: preparar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/lessons/{{lessonId3}}/assessment-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"assessmentToken\", pm.response.json().assessmentToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 3: enviar 4/5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/evaluations/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assessmentToken\": \"{{assessmentToken}}\",\n  \"answers\": [\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q0\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q1\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q2\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q3\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q4\",\n      \"optionId\": \"b\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) { pm.environment.set(\"attemptId\", pm.response.json().attemptId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 4: preparar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/lessons/{{lessonId4}}/assessment-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"assessmentToken\", pm.response.json().assessmentToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lección 4: enviar 4/5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/evaluations/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assessmentToken\": \"{{assessmentToken}}\",\n  \"answers\": [\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q0\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q1\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q2\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q3\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q4\",\n      \"optionId\": \"b\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) { pm.environment.set(\"attemptId\", pm.response.json().attemptId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desafío: preparar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/levels/{{levelId}}/challenge-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"assessmentToken\", pm.response.json().assessmentToken); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desafío: enviar 6/8",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/evaluations/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assessmentToken\": \"{{assessmentToken}}\",\n  \"answers\": [\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q0\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q1\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q2\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q3\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q4\",\n      \"optionId\": \"a\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q5\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q6\",\n      \"optionId\": \"b\"\n    },\n    {\n      \"type\": \"QUIZ_CHOICE\",\n      \"itemId\": \"q7\",\n      \"optionId\": \"a\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 200) { pm.environment.set(\"attemptId\", pm.response.json().attemptId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /evaluations/attempts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/evaluations/attempts"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /evaluations/attempts/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/evaluations/attempts/{{attemptId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Juegos y gamificación",
+      "item": [
+        {
+          "name": "GET /games/options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/games/options"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /games/sessions (quiz general)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gameType\": \"QUIZ\",\n  \"mode\": \"GENERAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"gameSessionId\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /games/sessions/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": " Acción QUIZ_CHOICE q0",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"type\": \"QUIZ_CHOICE\",\n    \"itemId\": \"q0\",\n    \"optionId\": \"a\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": " Acción QUIZ_CHOICE q1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"type\": \"QUIZ_CHOICE\",\n    \"itemId\": \"q1\",\n    \"optionId\": \"b\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": " Acción QUIZ_CHOICE q2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"type\": \"QUIZ_CHOICE\",\n    \"itemId\": \"q2\",\n    \"optionId\": \"a\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": " Acción QUIZ_CHOICE q3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"type\": \"QUIZ_CHOICE\",\n    \"itemId\": \"q3\",\n    \"optionId\": \"b\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": " Acción QUIZ_CHOICE q4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"type\": \"QUIZ_CHOICE\",\n    \"itemId\": \"q4\",\n    \"optionId\": \"b\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /games/sessions (para abandonar)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gameType\": \"QUIZ\",\n  \"mode\": \"GENERAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"gameSessionId2\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /games/sessions/{id}/abandon",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/games/sessions/{{gameSessionId2}}/abandon"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/games/sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/games/sessions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/energy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/energy"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/xp/events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/xp/events"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /badges",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/badges"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /badges/{badgeId}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/badges/BDG_01"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Privacidad y ARCO",
+      "item": [
+        {
+          "name": "GET /users/me/privacy/records",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/privacy/records"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/consents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me/consents"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /arco/requests (acceso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/arco/requests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"right\": \"ACCESS\",\n  \"reasonCode\": \"CONSULTA_DATOS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "if (pm.response.code === 202) { pm.environment.set(\"arcoRequestId\", pm.response.json().requestId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /arco/requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/arco/requests"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /arco/requests/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/arco/requests/{{arcoRequestId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Errores esperados",
+      "item": [
+        {
+          "name": "POST /auth/register menor de edad → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Menor\",\n  \"email\": \"menor-{{$guid}}@ejemplo.com\",\n  \"age\": 17,\n  \"password\": \"DemoPass2026!\",\n  \"legal\": {\n    \"termsVersionId\": \"{{termsVersionId}}\",\n    \"termsAccepted\": true,\n    \"privacyNoticeVersionId\": \"{{privacyNoticeVersionId}}\",\n    \"privacyNoticeAcknowledged\": true,\n    \"optionalConsents\": []\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", function () { pm.expect(pm.response.code).to.equal(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me sin token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/users/me",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 401\", function () { pm.expect(pm.response.code).to.equal(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /legal/current tipo inválido → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/legal/documents/current?type=INVALIDO",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 400\", function () { pm.expect(pm.response.code).to.equal(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /consents/marketing → 404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/users/me/consents/marketing",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"granted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 404\", function () { pm.expect(pm.response.code).to.equal(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /games/sessions (idempotencia fija, 1ª)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "clave-fija-demo-1234567890"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gameType\": \"QUIZ\",\n  \"mode\": \"GENERAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /games/sessions (misma clave, otra carga → 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "clave-fija-demo-1234567890"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/games/sessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gameType\": \"WORD_SEARCH\",\n  \"mode\": \"GENERAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado 409\", function () { pm.expect(pm.response.code).to.equal(409); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "99 - Limpieza (ejecutar al final)",
+      "item": [
+        {
+          "name": "POST /users/me/deletion-request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/users/me/deletion-request",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"DemoPass2026!\",\n  \"acknowledgedConsequences\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /users/me/password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/v1/users/me/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"DemoPass2026!\",\n  \"newPassword\": \"DemoPassNueva2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "http://localhost:8080/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"respuesta 2xx\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
