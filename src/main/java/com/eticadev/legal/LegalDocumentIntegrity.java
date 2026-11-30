@@ -18,6 +18,7 @@ public final class LegalDocumentIntegrity {
 
     private static final Pattern MARCADOR = Pattern.compile("\\[\\[.*?\\]\\]", Pattern.DOTALL);
     private static final String DRAFT_SUFFIX = "-draft";
+    private static final String DEMO_SUFFIX = "-demo";
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     private LegalDocumentIntegrity() {
@@ -30,8 +31,22 @@ public final class LegalDocumentIntegrity {
 
     /** Un borrador se reconoce por marcadores o por el sufijo de version acordado con el paquete legal. */
     public static boolean esBorrador(String contenido, String versionDocumento) {
-        return contieneMarcadores(contenido)
-                || (versionDocumento != null && versionDocumento.trim().toLowerCase().endsWith(DRAFT_SUFFIX));
+        return estado(contenido, versionDocumento) == LegalDocumentStatus.BORRADOR;
+    }
+
+    /**
+     * Clasifica el documento. El sufijo {@code -demo} tiene prioridad: el ejemplo académico
+     * conserva marcadores ilustrativos, pero no es un borrador sin más, es una demostración.
+     */
+    public static LegalDocumentStatus estado(String contenido, String versionDocumento) {
+        String version = versionDocumento == null ? "" : versionDocumento.trim().toLowerCase();
+        if (version.endsWith(DEMO_SUFFIX)) {
+            return LegalDocumentStatus.DEMO;
+        }
+        if (version.endsWith(DRAFT_SUFFIX) || contieneMarcadores(contenido)) {
+            return LegalDocumentStatus.BORRADOR;
+        }
+        return LegalDocumentStatus.PUBLICADO;
     }
 
     /** SHA-256 del contenido, en hexadecimal minusculo. */

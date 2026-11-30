@@ -27,6 +27,19 @@ class LegalDocumentIntegrityTest {
     }
 
     @Test
+    void clasificaBorradorDemoYPublicado() {
+        assertEquals(LegalDocumentStatus.BORRADOR,
+                LegalDocumentIntegrity.estado("Texto [[NOMBRE]]", "1.0.0"));
+        assertEquals(LegalDocumentStatus.BORRADOR,
+                LegalDocumentIntegrity.estado("Texto limpio", "1.0.0-draft"));
+        // El sufijo -demo tiene prioridad aunque el texto conserve marcadores ilustrativos.
+        assertEquals(LegalDocumentStatus.DEMO,
+                LegalDocumentIntegrity.estado("Texto [[CORREO]]", "1.0.0-demo"));
+        assertEquals(LegalDocumentStatus.PUBLICADO,
+                LegalDocumentIntegrity.estado("Texto aprobado sin marcadores", "v2"));
+    }
+
+    @Test
     void sha256CoincideConElTextoPublicado() {
         String contenido = "Términos y Condiciones de ÉticaDev\n Última actualización: 29/11/2026.";
         String hash = LegalDocumentIntegrity.sha256(contenido);

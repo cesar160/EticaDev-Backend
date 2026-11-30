@@ -4,7 +4,7 @@
 
 **Listo para desplegar (código):**
 - API Spring Boot 3.3.5 / Java 21 con los **35 paths / 37 operaciones** del OpenAPI v1.
-- 90 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
+- 98 pruebas JUnit pasan contra PostgreSQL 16 real (Testcontainers).
 - Prueba de humo local: 33/33 comprobaciones OK (registro, login, evaluaciones, juegos, ARCO).
 - Colección Postman completa en `postman/` y generador local demo para probar sin Groq.
 - Perfil `prod`, `Procfile`, `spring-boot-maven-plugin` y esta guía.
@@ -12,14 +12,14 @@
 **Entorno local que se deja funcionando:**
 - Backend: `http://localhost:8080` (PID anotado en la sesión; health `UP`).
 - PostgreSQL Docker: contenedor `eticadev-postman`, base `eticadev`, usuario/clave `eticadev`.
-- Migraciones V1–V8 aplicadas; documentos legales reales v1.0 sembrados como **borradores** (`1.0.0-draft`, con marcadores `[[...]]`).
+- Migraciones V1–V8 aplicadas; documentos legales sembrados como **DEMO** (`1.0.0-demo`, aviso académico visible, marcadores ilustrativos) y cuentas ficticias (`@ejemplo.com`).
 
 **Pendiente antes de producción (externo):**
 1. Credenciales de Railway y PostgreSQL.
 2. `ETICADEV_JWT_SECRET` real (≥32 bytes).
 3. Dominio/CORS de la Web (Integrante 2).
 4. Módulo `com.eticadev.ai` del Integrante 2 + `GROQ_API_KEY` (hoy: 503 controlado).
-5. Textos legales **aprobados** (los v1.0 entregados son borradores con marcadores), responsable y canal ARCO; ver `docs/INTEGRACION_LEGAL_I3.md`.
+5. Textos legales **aprobados** y las cinco variables de aprobación (responsable, domicilio, correo ARCO, proveedores, revisión legal); sin ellas `prod` bloquea registro y entrega de documentos. Ver `docs/INTEGRACION_LEGAL_I3.md`.
 6. Ratificación formal de TTL/XP (15 min, 7 días, 30 min, +20 XP por ámbito).
 7. Subir el código a GitHub: hoy las ramas SB-01..SB-10 son **locales** (decisión del equipo: sin push).
 
@@ -103,7 +103,7 @@ En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `http
 
 ## 7. Antes de abrir al público
 
-1. **Documentos legales aprobados**: sustituir los marcadores `[[...]]` del paquete v1.0 por datos reales verificados, obtener autorización, fijar fecha de publicación e insertar versiones activas en `versiones_documentos_legales` con `hash_contenido` SHA-256 real. `postman/seed-postman.sql` contiene los **borradores** y **no debe usarse en producción** (ver `docs/INTEGRACION_LEGAL_I3.md`).
+1. **Documentos legales aprobados**: sustituir los marcadores `[[...]]` del paquete v1.0 por datos reales verificados, obtener autorización, fijar fecha de publicación e insertar versiones PUBLICADO con `hash_contenido` SHA-256 real. Configurar además responsable, domicilio, correo ARCO, proveedores y revisión legal. `postman/seed-postman.sql` contiene ejemplos **DEMO** y **no debe usarse en producción** (ver `docs/INTEGRACION_LEGAL_I3.md`).
 2. **Responsable y canal ARCO reales**: sin datos inventados.
 3. **Contenido educativo**: el catálogo v1 está cargado pero pendiente de aprobación académica; servirse como vigente, no presentarlo como aprobado.
 4. **Ratificar convenciones** (JWT 15 min, refresh 7 días, sesión 30 min, +20 XP por juego/ámbito).
@@ -118,7 +118,9 @@ En Postman: cambia la variable `baseUrl` del entorno `ÉticaDev Local` por `http
 | App no arranca | `ETICADEV_DB_URL` mal formado o `ETICADEV_JWT_SECRET` corto | Revisar logs de Railway; la URL debe empezar con `jdbc:postgresql://` |
 | `502` en la URL | Health check mal configurado | Confirmar `/actuator/health` |
 | `401` en todo | Token vencido (15 min) o secreto rotado | Hacer login de nuevo |
-| `409 STALE_LEGAL_DOCUMENT` al registrar | No hay documentos legales vigentes | Insertar los documentos reales (paso 7) |
+| `409 STALE_LEGAL_DOCUMENT` al registrar | No hay documentos legales vigentes o se usa un DEMO fuera de `local` | Insertar documentos aprobados (paso 7) o usar perfil `local` para la demo |
+| `503 LEGAL_NOT_PUBLISHED` | Falta aprobación legal en `prod` | Configurar las cinco variables `ETICADEV_LEGAL_*` con datos reales |
+| `400 VALIDATION_ERROR` al registrar en demo | Correo no ficticio | Usar un dominio de `ETICADEV_DEMO_EMAIL_DOMAINS` |
 | Error CORS desde la Web | `ETICADEV_CORS_ORIGINS` vacío o incorrecto | Poner el origen exacto de la Web |
 | `503 GENERATION_UNAVAILABLE` | Sin módulo I2 / sin `GROQ_API_KEY` | Esperado hoy; no es un error de la API |
 | `ddl-auto` create/update en logs | Perfil equivocado | Forzar `--spring.profiles.active=prod` en el `Procfile` |

@@ -6,7 +6,7 @@ Esta carpeta contiene todo para ejecutar los **35 paths / 37 operaciones** en lo
 |---|---|
 | `EticaDev.postman_collection.json` | Colección con 57 peticiones organizadas en 8 carpetas (incluye respuestas esperadas y scripts que capturan tokens/IDs). |
 | `EticaDev.postman_environment.json` | Entorno `ÉticaDev Local` con `baseUrl`, IDs de prueba y variables de token. |
-| `seed-postman.sql` | Documentos legales **reales en estado borrador**, necesarios para poder registrar usuarios. |
+| `seed-postman.sql` | Documentos **DEMO** (ejemplos académicos con aviso visible), necesarios para registrar usuarios. |
 | `generar_seed_legal.py` | Regenera `seed-postman.sql` desde `../documentos_legales_plantilla.json` (fuente única de verdad). |
 | `generate_collection.py` | Generador de los dos JSON (solo si quieres modificar la colección). |
 
@@ -22,27 +22,37 @@ docker run --name eticadev-postman `
   -p 5432:5432 -d postgres:16
 ```
 
-## 2. Sembrar los documentos legales (borradores v1.0)
+## 2. Sembrar los documentos DEMO
 
 ```powershell
-Get-Content postman\seed-postman.sql | docker exec -i eticadev-postman psql -U eticadev -d eticadev
+docker cp postman\seed-postman.sql eticadev-postman:/tmp/seed-postman.sql
+docker exec eticadev-postman psql -U eticadev -d eticadev -f /tmp/seed-postman.sql
 ```
+
+> **Importante:** no uses `Get-Content ... | psql` en Windows PowerShell 5.1: recodifica el
+> archivo a ASCII y sustituye los acentos por `??`, rompiendo el hash SHA-256 del contenido.
 
 Sin esto, `POST /auth/register` responde 409 `STALE_LEGAL_DOCUMENT` (no hay documentos vigentes).
 
-Los textos sembrados son los del paquete legal v1.0: **borradores con marcadores `[[...]]`**,
-versión `1.0.0-draft` y hash SHA-256 verificado. El perfil `local` habilita
-`eticadev.legal.allow-drafts=true`, por lo que la API los sirve solo para desarrollo.
-En `test` y `prod` el flag es `false`: sin versión publicada, `/legal/documents/current`
-responde 404 y el registro responde 409. Si cambia el paquete legal, regenera la semilla:
+Los textos son ejemplos académicos generados desde el paquete legal v1.0: versión `1.0.0-demo`,
+aviso visible al inicio del `content`, marcadores `[[...]]` ilustrativos y hash SHA-256 verificado.
+La respuesta de la API incluye `estado=DEMO` y `avisoAcademico`. El perfil `local` habilita
+`eticadev.legal.allow-demo=true`; los borradores crudos (`-draft`) **no** se sirven.
+En `test`/`prod` los DEMO están ocultos: `/legal/documents/current` responde 404 y el registro 409.
+En producción, además, si faltan datos de aprobación, la respuesta es `503 LEGAL_NOT_PUBLISHED`.
+
+Si cambia el paquete legal, regenera la semilla:
 
 ```powershell
 python postman\generar_seed_legal.py
 ```
 
-`activo=true` en la semilla es exclusivamente para satisfacer las guardas de la migración V6
-(aceptaciones y registros de privacidad exigen documento activo). **No significa que los
-textos estén aprobados ni publicados.** Ver `docs/INTEGRACION_LEGAL_I3.md`.
+`activo=true` y la fecha en la semilla son solo requisitos técnicos de las migraciones V1/V6
+(V1 exige `fecha_publicacion NOT NULL`; V6 exige documento activo para aceptaciones).
+**No significan aprobación jurídica.** Ver `docs/INTEGRACION_LEGAL_I3.md` y la propuesta a I1.
+
+> En modo demo, `POST /auth/register` solo acepta correos ficticios (`@ejemplo.com` y los
+> dominios configurados en `ETICADEV_DEMO_EMAIL_DOMAINS`). La colección ya usa `@ejemplo.com`.
 
 ## 3. Arrancar el backend
 
@@ -83,5 +93,7 @@ Los scripts `test` guardan automáticamente `accessToken`, `refreshToken`, `asse
 - Los correos son aleatorios (`{{$guid}}`); no necesitas limpiar usuarios entre ejecuciones.
 - La victoria de repaso entrega +20 XP solo la primera vez; la segunda partida del collection dará 0 XP por diseño.
 - `POST /users/me/deletion-request` registra la solicitud pero **no restringe la cuenta ni borra datos** (requiere resolución legal real).
-- Los textos legales sembrados son los borradores reales v1.0, **no están autorizados para publicación**.
+- Los textos legales sembrados son ejemplos académicos (DEMO), **no están autorizados para publicación**; la API los marca con `estado=DEMO` y `avisoAcademico`.
+- Los plazos ARCO devueltos (`responseDueAt`) son valores técnicos, no plazos legales.
+- El flujo se prueba únicamente con cuentas ficticias; en demo se rechazan dominios reales.
 - Para generación real hace falta el módulo `ai/` del Integrante 2 y `GROQ_API_KEY`; hasta entonces el perfil `local` usa el simulador y `prod` devuelve 503 controlado.

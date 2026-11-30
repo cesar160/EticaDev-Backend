@@ -8,6 +8,8 @@ import com.eticadev.common.ApiException;
 import com.eticadev.legal.AceptacionLegalEntity;
 import com.eticadev.legal.AceptacionLegalRepository;
 import com.eticadev.legal.LegalDocumentIntegrity;
+import com.eticadev.legal.LegalDocumentStatus;
+import com.eticadev.legal.LegalPublicationConfig;
 import com.eticadev.legal.LegalVersionEntity;
 import com.eticadev.legal.LegalVersionRepository;
 import com.eticadev.legal.RegistroPrivacidadEntity;
@@ -15,7 +17,6 @@ import com.eticadev.legal.RegistroPrivacidadRepository;
 import com.eticadev.users.UserEntity;
 import com.eticadev.users.UserMapper;
 import com.eticadev.users.UserRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -50,14 +51,15 @@ public class AuthService {
     private final AuthSessionRevoker revoker;
     private final UserMapper userMapper;
     private final Clock clock;
-    private final boolean permitirBorradores;
+    private final LegalPublicationConfig publicacion;
+    private final DemoAccountPolicy demoCuentas;
 
     public AuthService(UserRepository users, AuthSessionRepository sessions,
                        LegalVersionRepository legalVersions, AceptacionLegalRepository aceptaciones,
                        RegistroPrivacidadRepository registros, PasswordEncoder passwordEncoder,
                        TokenService tokens, LoginAttemptLimiter limiter, AuthSessionRevoker revoker,
-                       UserMapper userMapper, Clock clock,
-                       @Value("${eticadev.legal.allow-drafts:false}") boolean permitirBorradores) {
+                       UserMapper userMapper, Clock clock, LegalPublicationConfig publicacion,
+                       DemoAccountPolicy demoCuentas) {
         this.users = users;
         this.sessions = sessions;
         this.legalVersions = legalVersions;
@@ -69,11 +71,13 @@ public class AuthService {
         this.revoker = revoker;
         this.userMapper = userMapper;
         this.clock = clock;
-        this.permitirBorradores = permitirBorradores;
+        this.publicacion = publicacion;
+        this.demoCuentas = demoCuentas;
     }
 
     public UserResponse register(RegisterRequest request) {
         String correo = normalizar(request.email());
+        demoCuentas.validar(correo);
         if (users.findByCorreoNormalizado(correo).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_REGISTERED",
                     "Ya existe una cuenta con ese correo.");
@@ -206,11 +210,20 @@ public class AuthService {
     }
 
     private LegalVersionEntity versionVigente(UUID id, String tipoEsperado) {
+        if (!publicacion.publicacionHabilitada()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "LEGAL_NOT_PUBLISHED",
+                    "Publicación legal bloqueada: faltan datos de aprobación "
+                            + String.join(", ", publicacion.faltantes()) + ".");
+        }
         LegalVersionEntity version = legalVersions.findById(id).orElseThrow(() -> new ApiException(
                 HttpStatus.CONFLICT, "STALE_LEGAL_DOCUMENT", "El documento legal no es vigente."));
-        boolean borrador = LegalDocumentIntegrity.esBorrador(version.contenido, version.versionDocumento);
-        if (!tipoEsperado.equals(version.tipoDocumento) || !version.activo
-                || (borrador && !permitirBorradores)) {
+        LegalDocumentStatus estado = LegalDocumentIntegrity.estado(version.contenido, version.versionDocumento);
+        boolean permitido = switch (estado) {
+            case DEMO -> publicacion.permitirDemo();
+            case BORRADOR -> publicacion.permitirBorradores();
+            case PUBLICADO -> true;
+        };
+        if (!tipoEsperado.equals(version.tipoDocumento) || !version.activo || !permitido) {
             throw new ApiException(HttpStatus.CONFLICT, "STALE_LEGAL_DOCUMENT",
                     "El documento legal no es vigente.");
         }

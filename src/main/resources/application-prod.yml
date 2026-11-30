@@ -21,6 +21,13 @@ server:
     include-message: never
     include-stacktrace: never
 
+# Defensa en profundidad: los modos de ejemplo academicos nunca estan activos en produccion.
+# Ademas, sin aprobacion completa el backend bloquea la entrega de documentos y el registro.
+eticadev:
+  legal:
+    allow-drafts: false
+    allow-demo: false
+
 logging:
   level:
     com.eticadev: INFO

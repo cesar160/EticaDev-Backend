@@ -83,6 +83,23 @@ class LegalIntegrationTest extends PostgresSpringBaseTest {
     }
 
     @Test
+    void documentosDemoTampocoSeSirvenSinElFlagDeDesarrollo() throws Exception {
+        UUID demo = UUID.randomUUID();
+        String contenido = "> **" + LegalPublicationConfig.AVISO_DEMO + "**\n\nTexto [[OPERADOR]]";
+        jdbcTemplate.execute("UPDATE versiones_documentos_legales SET activo = false "
+                + "WHERE id = '" + TERMS_ACTIVOS + "'");
+        jdbcTemplate.update("INSERT INTO versiones_documentos_legales "
+                        + "(id, tipo_documento, version_documento, contenido, hash_contenido, fecha_publicacion, activo) "
+                        + "VALUES (?, ?, ?, ?, ?, now(), true)",
+                demo, "terminos", "1.0.0-demo", contenido, LegalDocumentIntegrity.sha256(contenido));
+
+        mockMvc.perform(get("/api/v1/legal/documents/current").param("type", "TERMS"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/legal/documents/{id}", demo))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void consultaPorIdDevuelveVersionHistoricaYDesconocidaEs404() throws Exception {
         mockMvc.perform(get("/api/v1/legal/documents/{id}", TERMS_HISTORICOS))
                 .andExpect(status().isOk())

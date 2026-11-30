@@ -28,7 +28,9 @@ public class LegalVersionEntity {
     @Column(name = "hash_contenido", nullable = false, length = 64)
     public String hashContenido;
 
-    @Column(name = "fecha_publicacion", nullable = false)
+    // Preparado para la migracion propuesta a I1: mientras no hay publicacion aprobada,
+    // fecha_publicacion debe poder ser NULL. La BD actual (V1) aun la exige NOT NULL.
+    @Column(name = "fecha_publicacion", nullable = true)
     public OffsetDateTime fechaPublicacion;
 
     @Column(name = "activo", nullable = false)

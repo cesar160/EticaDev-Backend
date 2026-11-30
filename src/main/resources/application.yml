@@ -39,9 +39,21 @@ eticadev:
     # Lista separada por comas; vacío desactiva CORS. En producción se suministra por entorno.
     allowed-origins: ${ETICADEV_CORS_ORIGINS:}
   legal:
-    # Borradores del paquete v1.0 (texto con marcadores [[...]]): solo desarrollo.
-    # Por defecto false; el perfil 'local' lo habilita. Nunca habilitar en 'prod'.
+    # Tres estados: BORRADOR, DEMO y PUBLICADO. Ni borradores ni ejemplos academicos
+    # se sirven en produccion; los valores por defecto son siempre false.
     allow-drafts: ${ETICADEV_ALLOW_DRAFTS:false}
+    allow-demo: ${ETICADEV_ALLOW_DEMO:false}
+    # Aprobacion real: sin estos datos la activacion en produccion queda bloqueada.
+    # No se registran valores en logs, solo los nombres de los campos ausentes.
+    aprobacion:
+      responsable: ${ETICADEV_LEGAL_RESPONSABLE:}
+      domicilio: ${ETICADEV_LEGAL_DOMICILIO:}
+      correo-arco: ${ETICADEV_LEGAL_ARCO_EMAIL:}
+      proveedores: ${ETICADEV_LEGAL_PROVEEDORES:}
+      revision-legal-aprobada: ${ETICADEV_LEGAL_REVISION_APROBADA:false}
+  demo:
+    # En modo demostracion solo se crean cuentas ficticias ( dominios permitidos ).
+    email-domains: ${ETICADEV_DEMO_EMAIL_DOMAINS:ejemplo.com,example.com,ficticio.com,demo.local,test.local}
   arco:
     # Valor técnico para responseDueAt; NO constituye un plazo legal. Debe fijarse con revisión jurídica.
     response-days: ${ETICADEV_ARCO_RESPONSE_DAYS:0}

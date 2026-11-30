@@ -1,61 +1,71 @@
-# Integración del paquete legal v1.0 — Integrante 3 (Spring Boot)
+# Integración legal en modo demostración — Integrante 3
 
-**Estado:** borradores integrados **solo para desarrollo**. NO autorizado para publicación.
-**Fecha:** 29/11/2026. **Origen:** `EticaDev/00_LEER_PRIMERO.md`, `06_CONTRATO_BACKEND.md`,
-`08_PROMPT_PARA_IA_BACKEND.md` y `documentos_legales_plantilla.json`.
+**Estado:** modo DEMO académico, **no publicado ni aprobado jurídicamente**.
+**Fecha:** 29/11/2026. Responde al paquete legal v1.0 y a la decisión del equipo de seguir
+desarrollando Spring Boot sin abrir registros públicos reales.
 
-## Qué se integró
+## Tres estados de documento
 
-| Elemento | Implementación |
-|---|---|
-| Textos reales (términos y aviso) | `postman/seed-postman.sql`, generado desde el JSON por `postman/generar_seed_legal.py`. Hash SHA-256 declarado = hash calculado. |
-| Estado borrador | Versión `1.0.0-draft`, marcadores `[[...]]` conservados sin modificar. |
-| Publicación/lectura | `LegalService` sirve solo versiones sin marcadores y sin sufijo `-draft`, salvo `eticadev.legal.allow-drafts=true` (único en perfil `local`). |
-| Historial | `GET /api/v1/legal/documents/{id}` sigue devolviendo versiones históricas publicadas; los borradores quedan ocultos por defecto. |
-| Aceptación en registro | `AuthService` rechaza documentos borrador salvo el mismo flag de desarrollo. Quedan registrados `documento_version_id` y `metodo_aceptacion`. |
-| Verificación de integridad | `LegalDocumentIntegrity`: detecta marcadores y comprueba SHA-256 (contrato 06, reglas 6 y 20). |
-| Configuración | `eticadev.legal.allow-drafts` (default `false`, override por `ETICADEV_ALLOW_DRAFTS`). `application-local.yml` lo activa; `prod` no lo hereda. |
-| Pruebas | `LegalDocumentIntegrityTest`, `LegalDraftIntegrationTest`, y caso nuevo en `LegalIntegrationTest`. |
+| Estado | Cómo se reconoce | Dónde se sirve | Aviso visible |
+|---|---|---|---|
+| `BORRADOR` | versión `-draft` o marcadores `[[...]]` | Solo con `allow-drafts=true` (nunca en local por defecto) | `AVISO_BORRADOR` |
+| `DEMO` | versión `-demo` (conserva marcadores ilustrativos) | Solo con `allow-demo=true` (perfil `local`) | `AVISO_DEMO` en `content` y en `avisoAcademico` |
+| `PUBLICADO` | sin marcadores, versión normal | Todos los entornos; en `prod` exige aprobación completa | ninguno |
 
-## Diferencias encontradas (no corregidas: no son competencia de I3)
+`LegalDocumentIntegrity.estado()` clasifica; `LegalService` y `AuthService` fuerzan el flag
+correspondiente. `LegalDocumentResponse` expone `estado` y `avisoAcademico` para que Web y
+Android muestren el carácter académico sin duplicar textos.
 
-1. **`fecha_publicacion` `NOT NULL` en V1** frente a `fecha_publicacion: null` del JSON.
-   No se puede sembrar un borrador con fecha nula ni detectar borrador por esa columna.
-   Se usa el sufijo `-draft` y/o los marcadores como marcador de borrador.
-2. **Guardas de V6** (`validar_version_documental`) exigen `activo=true` para insertar en
-   `aceptaciones_legales` y `registros_privacidad`. Un borrador con `activo=false` no permite
-   registrar usuarios. La semilla local usa `activo=true` **solo para poder probar**; no es aprobación.
-3. **Sin columna de estado editorial** (`estado_editorial`, `aprobado_por` del JSON) en
-   `versiones_documentos_legales`. No se persisten.
-4. **Canal ARCO `NO_CONFIGURADO`** (`correo`, `nombre_responsable`, `domicilio_responsable` a null).
-   No se inventa ningún dato; el flujo ARCO no se declara listo para producción.
-5. **Plazos**: `ETICADEV_ARCO_RESPONSE_DAYS=0` sigue siendo un valor técnico, no un plazo legal.
-   El documento de procedimiento menciona 20/15 días, pero `09_REFERENCIAS_NORMATIVAS.md` pide
-   confirmar numeración y reforma vigente antes de aprobar. No se cambia el default.
-6. **Aviso simplificado** (archivo 02): el contrato de API solo contempla `TERMS` y
-   `PRIVACY_NOTICE`. Mostrarlo es responsabilidad de Web/Android desde la API, no duplicarlo en backend.
+## Decisiones aplicadas
 
-## Propuesta al Integrante 1 (coordinar, NO implementado aquí)
+1. **`activo=true` NO es aprobación jurídica.** Es solo un estado técnico exigido por la BD.
+   La aprobación se acredita con configuración real por entorno.
+2. **Demo exclusivamente en desarrollo.** `application-local.yml` activa `allow-demo=true`;
+   `prod` y `test` lo dejan en `false`. Si se intenta activar demo/borrador en `prod`, la
+   aplicación falla al arrancar con un mensaje explícito.
+3. **Bloqueo en producción.** Si faltan responsable, domicilio, correo ARCO, proveedores o
+   revisión legal, `LegalPublicationConfig.publicacionHabilitada()` es `false`:
+   `/legal/documents/*` responde `503 LEGAL_NOT_PUBLISHED` y `/auth/register` también.
+   Los logs solo nombran los campos ausentes, nunca valores.
+4. **Cuentas ficticias.** En modo demo, `DemoAccountPolicy` solo acepta correos de dominios
+   ficticios configurables (`@ejemplo.com`, `@example.com`, `@ficticio.com`, `@demo.local`,
+   `@test.local` por defecto; ampliable con `ETICADEV_DEMO_EMAIL_DOMAINS`).
+5. **Plazos ARCO intactos.** `ETICADEV_ARCO_RESPONSE_DAYS` sigue siendo un valor técnico; no
+   se presenta como plazo legal. El flujo se prueba solo con cuentas ficticias.
+6. **Sin duplicación de textos.** La semilla se genera desde `documentos_legales_plantilla.json`;
+   Web/Android consumen la API como única fuente de verdad.
 
-- Permitir `fecha_publicacion` nullable o añadir `estado_documento` (`DRAFT`/`PUBLISHED`) a
-  `versiones_documentos_legales` en una migración nueva.
-- Ajustar `validar_version_documental` para aceptar borradores en desarrollo con control explícito.
-- Valorar columnas `aprobado_por` / `estado_editorial` si se requiere auditoría editorial.
-- Ninguna de estas ampliaciones se aplicó: las migraciones V1–V8 siguen intactas.
-
-## Bloqueos para producción
-
-- Sustituir `[[...]]` por datos reales verificados (responsable, domicilio, correo ARCO, soporte,
-  proveedores, regiones, conservación) — ver `05_DATOS_REALES_PARA_PUBLICAR.md`.
-- Obtener autorización y revisión jurídica; fijar fecha real de publicación.
-- Semilla de I1 con documentos aprobados (sin marcadores, hash verificado), `activo=true`.
-- Canal ARCO operativo y controlado. Sin esto, el flujo se considera **solo de desarrollo**.
-
-## Verificación local
+## Cómo ejecutar la demostración
 
 ```powershell
 python postman\generar_seed_legal.py
-Get-Content postman\seed-postman.sql | docker exec -i eticadev-postman psql -U eticadev -d eticadev
-# backend con SPRING_PROFILES_ACTIVE=local
+docker cp postman\seed-postman.sql eticadev-postman:/tmp/seed-postman.sql
+docker exec eticadev-postman psql -U eticadev -d eticadev -f /tmp/seed-postman.sql
+# backend: SPRING_PROFILES_ACTIVE=local (allow-demo=true, allow-drafts=false)
 GET http://localhost:8080/api/v1/legal/documents/current?type=TERMS
 ```
+No usar `Get-Content | psql` en PowerShell 5.1: rompe la codificación UTF-8 y el hash SHA-256.
+
+Respuesta esperada: `version=1.0.0-demo`, `estado=DEMO`, `avisoAcademico` con el texto de
+demostración y `content` con el mismo aviso al inicio. `POST /auth/register` funciona con
+`...@ejemplo.com` y es rechazado con cualquier otro dominio.
+
+## Coordinación pendiente con Integrante 1
+
+Ver `PROPUESTA_MIGRACION_I1_LEGAL.md`. Resumen: `fecha_publicacion` es `NOT NULL` en V1 mientras
+el JSON de borradores la define `null`, y las guardas de V6 exigen `activo=true` para registrar
+aceptaciones. **No se aplicó ninguna migración**: el entidad ya está preparada (`nullable=true`)
+para cuando I1 publique el cambio. Hoy la semilla demo usa una fecha de texto como valor técnico.
+
+## Diferencias documentadas (sin corregir)
+
+- `estado_editorial` / `aprobado_por` del JSON no tienen columna en la BD.
+- Canal ARCO `NO_CONFIGURADO`: no se inventan correos ni responsables.
+- Aviso simplificado (archivo 02) es responsabilidad de UI, no del contrato de API.
+- Los textos de ejemplo conservan marcadores `[[...]]` a propósito, con aviso visible.
+
+## Bloqueos para publicación real
+
+Sustituir marcadores por datos verificados, obtener autorización y revisión jurídica, configurar
+las cinco variables de aprobación en producción y sembrar versiones `PUBLICADO` con hash real.
+Hasta entonces, el sistema **no afirma cumplimiento legal**.
