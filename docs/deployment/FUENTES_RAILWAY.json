@@ -1,0 +1,11 @@
+{
+  "fecha_revision": "2026-11-30",
+  "links": [
+    "https://docs.railway.com/databases/postgresql",
+    "https://docs.railway.com/variables",
+    "https://docs.railway.com/networking/private-networking",
+    "https://docs.railway.com/deployments/healthchecks",
+    "https://docs.railway.com/cli/connect",
+    "https://docs.railway.com/volumes/backups"
+  ]
+}
