@@ -5,3 +5,7 @@ target/
 *.iml
 .env
 /context
+# Datos privados de publicacion legal: nunca versionar
+legal_publicacion_privado.json
+*_privado.json
+scripts/seed-legal-publicado.sql

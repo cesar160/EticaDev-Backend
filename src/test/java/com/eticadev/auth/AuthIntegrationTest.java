@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -208,6 +209,26 @@ class AuthIntegrationTest extends PostgresSpringBaseTest {
 
         mockMvc.perform(post("/api/v1/auth/logout"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * DEL-08 (caracterización): el access JWT es stateless y no consulta estado de cuenta.
+     * Revocar refresh o restringir la cuenta NO invalida de inmediato un JWT ya emitido:
+     * sigue siendo válido hasta expirar (15 min) en rutas sin guard propio.
+     * Sí se bloquean login/refresh y las rutas de UserService, que consultan estado.
+     */
+    @Test
+    void accessJwtEmitidoSigueVigenteHastaExpirarTrasRestringirLaCuenta() throws Exception {
+        registrar("jwt-residual@ejemplo.com");
+        String access = token(login("jwt-residual@ejemplo.com", PASSWORD), "accessToken");
+        jdbcTemplate.execute("UPDATE usuarios SET estado_cuenta = 'restringida'");
+
+        mockMvc.perform(get("/api/v1/badges").header("Authorization", "Bearer " + access))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_RESTRICTED"));
     }
 
     @Test

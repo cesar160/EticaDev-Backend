@@ -136,6 +136,31 @@ class VariantIntegrationTest extends PostgresSpringBaseTest {
             assertFalse(fragmento.contains("@"));
             assertFalse(fragmento.contains("password"));
         }
+
+        String serializado;
+        try {
+            serializado = json.writeValueAsString(peticion);
+        } catch (Exception ex) {
+            throw new AssertionError("No se pudo serializar la petición al proveedor", ex);
+        }
+        JsonNode cuerpo;
+        try {
+            cuerpo = json.readTree(serializado);
+        } catch (Exception ex) {
+            throw new AssertionError("No se pudo interpretar la petición serializada", ex);
+        }
+        java.util.Set<String> campos = new java.util.HashSet<>();
+        cuerpo.fieldNames().forEachRemaining(campos::add);
+        assertEquals(java.util.Set.of(
+                "contextType", "gameType", "contentVersionIds", "approvedEducationalContent",
+                "itemCount", "locale", "schemaVersion"), campos);
+        for (String prohibido : new String[] {
+                "email", "correo", "nombre", "name", "age", "edad", "userId", "usuario",
+                "accessToken", "refreshToken", "password", "arco", "solicitud"
+        }) {
+            assertFalse(campos.contains(prohibido), "La petición al proveedor expone el campo: " + prohibido);
+        }
+        assertFalse(serializado.contains("@"), "La petición al proveedor contiene un correo");
     }
 
     private GenerationDraft quiz(int items, List<UUID> versiones) {
