@@ -41,13 +41,15 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
         ObjectNode claves = json.createObjectNode();
         ArrayNode respuestas = claves.putArray("answers");
         for (int i = 0; i < request.itemCount(); i++) {
+            String afirmacion = primeraFrase(request, i);
             ObjectNode pregunta = preguntas.addObject();
             pregunta.put("id", "q" + i);
-            pregunta.put("prompt", "Pregunta de demostración " + (i + 1));
+            pregunta.put("prompt", "Según el contenido oficial: " + afirmacion + " ¿Es correcta?");
             ArrayNode opciones = pregunta.putArray("options");
-            opciones.addObject().put("id", "a").put("text", "Opción A");
-            opciones.addObject().put("id", "b").put("text", "Opción B");
-            respuestas.add(i % 2);
+            opciones.addObject().put("id", "a").put("text", "Sí, corresponde al contenido oficial.");
+            opciones.addObject().put("id", "b").put("text", "No, corresponde a otro tema.");
+            opciones.addObject().put("id", "c").put("text", "No se menciona en el material.");
+            respuestas.add(0);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
                 request.contentVersionIds(), 1, "demo-local");
@@ -110,6 +112,26 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
                 request.contentVersionIds(), 1, "demo-local");
+    }
+
+    private String primeraFrase(GenerationRequest request, int indice) {
+        List<String> fragmentos = request.approvedEducationalContent();
+        if (fragmentos == null || fragmentos.isEmpty()) {
+            return "el contenido educativo aprobado no está disponible";
+        }
+        String texto = fragmentos.get(indice % fragmentos.size());
+        if (texto == null || texto.isBlank() || "null".equalsIgnoreCase(texto.trim())) {
+            return "el contenido educativo aprobado no está disponible";
+        }
+        texto = texto.trim().replaceAll("\\s+", " ");
+        int fin = texto.indexOf('.');
+        if (fin > 0) {
+            texto = texto.substring(0, fin + 1);
+        }
+        if (texto.length() > 180) {
+            texto = texto.substring(0, 177).trim() + "...";
+        }
+        return texto;
     }
 
     private String conFuentes(ObjectNode claves, GenerationRequest request) {
