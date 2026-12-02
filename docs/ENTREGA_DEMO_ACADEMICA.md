@@ -16,8 +16,8 @@
 | Bloqueo 503 en prod y flags demo/draft | FUNCIONA Y PROBADO | `LegalService:66-72`, `LegalPublicationConfig:67-97` |
 | Demo local (correos ficticios + documentos `1.0.0-demo`) | FUNCIONA Y PROBADO | `application-local.yml:5-8`, `DemoAccountPolicy:34-46`, `LegalDemoIntegrationTest` |
 | `generar_seed_legal.py` desde clon limpio | FALLA → CORREGIDO | Antes leía un JSON fuera del repo; ahora usa `scripts/fuentes/documentos_legales_plantilla_demo.json` |
-| Módulo `ai`/Groq y cliente HTTP | FALTA / FUERA DEL ALCANCE | Solo puerto y stub 503 (`ActivityGenerationPort`, `UnavailableActivityGenerator`) |
-| Payload al proveedor sin PII | FUNCIONA Y PROBADO a nivel de puerto | `VariantIntegrationTest.peticionAlProveedorNoContieneDatosPersonales` reforzado |
+| Módulo `ai`/Groq y cliente HTTP | YA EXISTE / FUNCIONA Y PROBADO | `origin/main` `cc4ba83`: `GroqClient`, `PromptFactory`, `GroqActivityGenerator`, `GeneratedActivityValidator`; tests `GroqClientTest`, `GroqActivityGeneratorTest`, `GeneratedActivityValidatorTest` |
+| Payload al proveedor sin PII | FUNCIONA Y PROBADO | `PromptFactory.buildUserMessage` solo fragmentos educativos; `GroqClientTest.cuerpoEnviadoAGroqNoContieneDatosPersonales` (nuevo) y `VariantIntegrationTest` reforzado |
 | Publicación legal real | FUERA DEL ALCANCE / BLOQUEADO | Faltan identidad, domicilio, revisión jurídica y 5 variables |
 
 ## Cambios exactos
@@ -27,7 +27,9 @@ Backend (`EticaDev-Backend`, rama `feature/demo-academica-p0`):
 - `scripts/fuentes/documentos_legales_plantilla_demo.json` (nuevo): plantilla sintética con marcadores `[[...]]`, sin datos reales.
 - `src/test/java/com/eticadev/legal/DemoSeedIntegrityTest.java` (nuevo): GEN-01/LEG-02, hashes y aviso DEMO.
 - `src/test/java/com/eticadev/auth/AuthIntegrationTest.java`: test DEL-08 de caracterización del JWT residual.
-- `src/test/java/com/eticadev/activities/VariantIntegrationTest.java`: validación de claves del payload GROQ-01.
+- `src/test/java/com/eticadev/activities/VariantIntegrationTest.java`: validación de claves del payload GROQ-01 a nivel de puerto.
+- `src/test/java/com/eticadev/ai/GroqClientTest.java`: test GROQ-01 sobre el cuerpo HTTP enviado a Groq con servidor simulado.
+- La rama fue rebaseada sobre `origin/main` (`cc4ba83`, integración de Groq).
 - `.gitignore`: ignora JSON privado y SQL de publicación.
 - `docs/PUBLICACION_LEGAL_PRODUCCION.md`, `scripts/generar_seed_legal_publicado.py`: preparación segura para futura publicación (no ejecutada).
 
@@ -39,7 +41,7 @@ Sin cambios en migraciones Flyway aplicadas. Sin endpoints nuevos. Sin contacto 
 ## Pruebas ejecutadas
 
 - Línea base (antes de cambios): `mvn -B test` en Maven 3.9 / Java 21.0.12.1 / Testcontainers postgres:16 → **98 tests, 0 fallos, 0 errores, BUILD SUCCESS**.
-- Ejecución final: **VER RESULTADO FINAL**.
+- Ejecución final (sobre `origin/main` `cc4ba83` + rama de trabajo, con Groq incluido): **117 tests, 0 fallos, 0 errores, 0 omitidos, BUILD SUCCESS** (Java 21.0.12.1, Maven 3.9.9, Testcontainers postgres:16). Incluye `DemoSeedIntegrityTest`, `AuthIntegrationTest.accessJwtEmitidoSigueVigenteHastaExpirarTrasRestringirLaCuenta`, `VariantIntegrationTest` reforzado y `GroqClientTest.cuerpoEnviadoAGroqNoContieneDatosPersonales`.
 - Frontend: `npm run typecheck` → sin errores.
 
 Comando reproducible (desde la raíz del backend, con Docker Desktop activo):
@@ -65,6 +67,6 @@ docker run --rm `
 ## Bloqueadores para uso real
 
 - Identidad legal, domicilio, proveedores verificados y revisión jurídica pendientes; no se puede activar `ETICADEV_LEGAL_REVISION_APROBADA`.
-- No hay módulo `ai`/Groq: evaluaciones y juegos dependientes de generación responden `503` fuera de local.
+- Groq sí está integrado en `origin/main`, pero requiere `GROQ_API_KEY` válida; sin ella las generaciones responden error controlado. No se probó contra la API real, solo con cliente simulado.
 - Ventana residual del access JWT (15 min) tras revocación; documentada con test DEL-08.
 - Respaldo/restauración periódica y auditoría de seguridad: fuera del alcance de la demo.
