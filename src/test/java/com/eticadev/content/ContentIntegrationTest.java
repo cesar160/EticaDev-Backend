@@ -66,6 +66,8 @@ class ContentIntegrationTest extends PostgresSpringBaseTest {
                 "SELECT id FROM lecciones WHERE nivel_id = ? ORDER BY posicion LIMIT 1", UUID.class, nivel1);
         leccionNivel2 = jdbc.queryForObject(
                 "SELECT id FROM lecciones WHERE nivel_id = ? ORDER BY posicion LIMIT 1", UUID.class, nivel2);
+        // Otros tests comparten el catálogo y cambian temporalmente el tipo de esta lección.
+        jdbc.update("UPDATE lecciones SET tipo_actividad_final = 'QUIZ' WHERE id = ?", leccion1);
     }
 
     @Test
