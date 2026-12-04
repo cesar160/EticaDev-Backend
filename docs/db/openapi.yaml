@@ -80,8 +80,9 @@ paths:
       - Documentos legales
       summary: Leer la versión publicada actual de Términos o Aviso de Privacidad
       operationId: getCurrentLegalDocument
-      description: Solo documentos publicados; rechazar documentos en estado borrador. No equiparar lectura
-        del aviso con consentimiento.
+      description: En prod, solo documentos aprobados; en local/academic-demo se permiten documentos
+        1.0.0-demo con estado DEMO y aviso académico visible. Rechazar borradores. La lectura
+        del aviso no equivale a consentimiento.
       security: []
       parameters:
       - name: type
@@ -131,8 +132,16 @@ paths:
       operationId: registerUser
       description: 'POST atómico: usuario + hash Argon2id + aceptación de Términos + lectura del Aviso
         + decisión de consentimientos opcionales existentes. Sin login automático; correo y edad se bloquean
-        en Perfil. Confirmación de contraseña solo en UI.'
+        en Perfil. Confirmación de contraseña solo en UI. En academic-demo se exige el código
+        temporal introducido por el participante, nunca incluido en el bundle.'
       security: []
+      parameters:
+      - name: X-Demo-Access-Code
+        in: header
+        required: false
+        description: Obligatorio solo en academic-demo; se introduce en tiempo de uso.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -161,6 +170,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '403':
+          description: Código de demostración incorrecto o ausente (solo academic-demo).
         '429':
           $ref: '#/components/responses/RateLimited'
   /auth/login:

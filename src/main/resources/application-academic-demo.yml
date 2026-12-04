@@ -1,0 +1,9 @@
+# Solo para un entorno remoto de evaluación con PostgreSQL independiente.
+# Nunca activar junto con prod; no sustituye el control de acceso ni la
+# comprobación manual de que ETICADEV_DB_URL NO referencia production.
+eticadev:
+  legal:
+    allow-drafts: false
+    allow-demo: true
+  demo:
+    email-domains: example.com,example.net,example.org

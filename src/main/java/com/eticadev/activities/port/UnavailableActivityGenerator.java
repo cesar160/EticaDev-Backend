@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * real devuelve error controlado (503) en lugar de inventar contenido.
  */
 @Component
-@Profile("!local")
+@Profile("!local & !academic-demo")
 public class UnavailableActivityGenerator implements ActivityGenerationPort {
 
     @Override

@@ -10,6 +10,7 @@ spring:
       local: db
       test: db
       prod: db
+      academic-demo: db
   jackson:
     default-property-inclusion: non_null
     serialization:
@@ -52,6 +53,7 @@ eticadev:
       proveedores: ${ETICADEV_LEGAL_PROVEEDORES:}
       revision-legal-aprobada: ${ETICADEV_LEGAL_REVISION_APROBADA:false}
   demo:
+    access-code: ${ETICADEV_DEMO_ACCESS_CODE:}
     # En modo demostracion solo se crean cuentas ficticias ( dominios permitidos ).
     email-domains: ${ETICADEV_DEMO_EMAIL_DOMAINS:ejemplo.com,example.com,ficticio.com,demo.local,test.local}
   arco:

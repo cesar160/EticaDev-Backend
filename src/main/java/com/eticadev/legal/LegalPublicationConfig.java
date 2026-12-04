@@ -66,6 +66,13 @@ public class LegalPublicationConfig {
 
     @PostConstruct
     void verificarConfiguracion() {
+        boolean demoRemota = Arrays.asList(environment.getActiveProfiles()).contains("academic-demo");
+        if (demoRemota && (esProduccion() || environment.acceptsProfiles("local"))) {
+            throw new IllegalStateException("academic-demo no puede combinarse con prod o local.");
+        }
+        if (demoRemota && (permitirBorradores || !permitirDemo || aprobacionCompleta)) {
+            throw new IllegalStateException("academic-demo requiere solo documentos DEMO, sin aprobación de PUBLICADO.");
+        }
         if (esProduccion() && (permitirBorradores || permitirDemo)) {
             throw new IllegalStateException(
                     "Configuración inválida: los documentos BORRADOR/DEMO no pueden habilitarse en producción. "

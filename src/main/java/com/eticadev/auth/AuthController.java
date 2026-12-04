@@ -26,14 +26,18 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService service;
+    private final AcademicDemoAccess demoAccess;
 
-    public AuthController(AuthService service) {
+    public AuthController(AuthService service, AcademicDemoAccess demoAccess) {
         this.service = service;
+        this.demoAccess = demoAccess;
     }
 
     @Operation(operationId = "registerUser")
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request,
+            @RequestHeader(value = "X-Demo-Access-Code", required = false) String accessCode) {
+        demoAccess.exigir(accessCode);
         return ResponseEntity.status(HttpStatus.CREATED).body(service.register(request));
     }
 

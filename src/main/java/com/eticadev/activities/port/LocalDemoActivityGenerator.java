@@ -13,7 +13,7 @@ import java.util.List;
  * credenciales. Nunca se activa en tests (usan dobles) ni en produccion.
  */
 @Component
-@Profile("local")
+@Profile("local | academic-demo")
 public class LocalDemoActivityGenerator implements ActivityGenerationPort {
 
     private static final List<String> PALABRAS = List.of(
