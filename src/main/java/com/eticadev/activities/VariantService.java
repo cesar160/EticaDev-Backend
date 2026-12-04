@@ -33,7 +33,7 @@ import java.util.UUID;
 @Service
 public class VariantService {
 
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 3;
     private static final String LOCALE = "es-MX";
 
     private final JdbcTemplate jdbc;
@@ -104,10 +104,11 @@ public class VariantService {
 
     private Variant buscarValida(ContextType contexto, GameType juego, UUID scopeId, List<UUID> fuentes) {
         List<Map<String, Object>> filas = jdbc.queryForList("""
-                SELECT id, contenido::text AS contenido FROM variantes_actividad
+                SELECT id, contenido::text AS contenido, version_esquema FROM variantes_actividad
                 WHERE validada AND activa AND contexto_tipo = ? AND tipo_juego = ?
                 """, contexto(contexto), juego.name().equals("SOPA") ? "sopa_letras" : juego.name().toLowerCase());
         for (Map<String, Object> fila : filas) {
+            if (((Number) fila.get("version_esquema")).intValue() < SCHEMA_VERSION) continue;
             UUID id = (UUID) fila.get("id");
             if (scopeId != null) {
                 UUID guardado = jdbc.queryForObject("""

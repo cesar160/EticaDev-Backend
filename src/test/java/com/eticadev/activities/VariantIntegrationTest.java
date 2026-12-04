@@ -165,7 +165,7 @@ class VariantIntegrationTest extends PostgresSpringBaseTest {
 
     private GenerationDraft quiz(int items, List<UUID> versiones) {
         return new GenerationDraft(quizPublico(items).toString(),
-                respuestasQuiz(items).toString(), versiones, 1, "modelo-falso");
+                respuestasQuiz(items).toString(), versiones, 3, "modelo-falso");
     }
 
     private ObjectNode quizPublico(int items) {

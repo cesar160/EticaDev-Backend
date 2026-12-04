@@ -929,7 +929,7 @@ paths:
       - Juegos de repaso
       summary: Registrar acción de juego y evaluar progreso
       operationId: submitReviewGameAction
-      description: QUIZ_CHOICE, WORD_FOUND o LETTER_GUESS según juego. Spring Boot valida la jugada, reloj
+      description: QUIZ_CHOICE, WORD_FOUND, FINISH_WORD_SEARCH, LETTER_GUESS o NEXT_WORD según juego. Spring Boot valida la jugada, reloj
         y soluciones; al terminar otorga como máximo +20 XP por primera victoria del mismo tipo/ámbito
         (propuesta de unicidad sujeta a aprobación). No confiar en conteo cliente, no gastar energía.
         Evitar replays mediante acción idempotente/estado transaccional.
@@ -2038,6 +2038,10 @@ components:
           type: string
         label:
           type: string
+        word:
+          type: string
+        hint:
+          type: string
     WordGrid:
       type: object
       additionalProperties: false
@@ -2047,6 +2051,13 @@ components:
       - targetWords
       - requiredWords
       properties:
+        minCorrect:
+          type: integer
+          minimum: 1
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/WordTarget'
         type:
           type: string
           const: WORD_SEARCH
@@ -2092,6 +2103,9 @@ components:
       - type
       - questions
       properties:
+        minCorrect:
+          type: integer
+          minimum: 1
         type:
           type: string
           const: QUIZ
@@ -2107,6 +2121,9 @@ components:
       - type
       - puzzles
       properties:
+        minCorrect:
+          type: integer
+          minimum: 1
         type:
           type: string
           const: HANGMAN
@@ -2493,28 +2510,47 @@ components:
       required:
       - type
       - wordId
-      - startRow
-      - startCol
-      - endRow
-      - endCol
+      - start
+      - end
       properties:
         type:
           type: string
           const: WORD_FOUND
         wordId:
           type: string
-        startRow:
+        start:
+          $ref: '#/components/schemas/GameCell'
+        end:
+          $ref: '#/components/schemas/GameCell'
+    GameCell:
+      type: object
+      additionalProperties: false
+      required: [row, col]
+      properties:
+        row:
           type: integer
           minimum: 0
-        startCol:
+        col:
           type: integer
           minimum: 0
-        endRow:
-          type: integer
-          minimum: 0
-        endCol:
-          type: integer
-          minimum: 0
+    FinishWordSearchAction:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: FINISH_WORD_SEARCH
+    NextWordAction:
+      type: object
+      additionalProperties: false
+      required: [type, puzzleId]
+      properties:
+        type:
+          type: string
+          const: NEXT_WORD
+        puzzleId:
+          type: string
     HangmanGameAction:
       type: object
       additionalProperties: false
@@ -2531,18 +2567,23 @@ components:
         letter:
           type: string
           minLength: 1
-          maxLength: 2
+          maxLength: 1
+          pattern: '^[A-Za-zÑñ]$'
     GameAction:
       oneOf:
       - $ref: '#/components/schemas/QuizGameAction'
       - $ref: '#/components/schemas/WordSearchGameAction'
       - $ref: '#/components/schemas/HangmanGameAction'
+      - $ref: '#/components/schemas/FinishWordSearchAction'
+      - $ref: '#/components/schemas/NextWordAction'
       discriminator:
         propertyName: type
         mapping:
           QUIZ_CHOICE: '#/components/schemas/QuizGameAction'
           WORD_FOUND: '#/components/schemas/WordSearchGameAction'
           LETTER_GUESS: '#/components/schemas/HangmanGameAction'
+          FINISH_WORD_SEARCH: '#/components/schemas/FinishWordSearchAction'
+          NEXT_WORD: '#/components/schemas/NextWordAction'
     GameActionRequest:
       type: object
       additionalProperties: false
@@ -2656,6 +2697,16 @@ components:
               additionalProperties:
                 type: string
               description: Elecciones del propio usuario para poder reanudar, sin respuesta correcta.
+            foundSelections:
+              type: [object, 'null']
+              additionalProperties:
+                type: object
+                required: [start, end]
+                properties:
+                  start:
+                    $ref: '#/components/schemas/GameCell'
+                  end:
+                    $ref: '#/components/schemas/GameCell'
         result:
           oneOf:
           - $ref: '#/components/schemas/GameResult'

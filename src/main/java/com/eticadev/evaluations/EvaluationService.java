@@ -16,6 +16,7 @@ import com.eticadev.evaluations.dto.EvaluationDtos.AttemptSummary;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -91,9 +92,14 @@ public class EvaluationService {
                 throw new ApiException(HttpStatus.CONFLICT, "CONTENT_LOCKED", "Completa las lecciones previas.");
             }
         }
+        GameType juego = juego((String) leccion.get("tipo_actividad_final"));
+        int total = switch (juego) {
+            case QUIZ -> 5;
+            case SOPA -> 6;
+            case AHORCADO -> 5;
+        };
         return preparar(usuarioId, "preparar_leccion", clave, leccionId,
-                ContextType.LECCION, LESSON, juego((String) leccion.get("tipo_actividad_final")),
-                List.of(versionId), 5, 4, 100);
+                ContextType.LECCION, LESSON, juego, List.of(versionId), total, 4, 100);
     }
 
     @Transactional
@@ -154,10 +160,14 @@ public class EvaluationService {
             fuentes.add(new ContentVersion((UUID) fila.get("id"), ((Number) fila.get("numero_version")).intValue(),
                     ((Timestamp) fila.get("fecha_publicacion")).toInstant()));
         }
+        JsonNode contenidoPublico = leer(variante.publicContentJson(), JsonNode.class);
+        if (juego == GameType.AHORCADO && contenidoPublico.isObject()) {
+            ((ObjectNode) contenidoPublico).remove("terms");
+        }
         AssessmentSession respuesta = new AssessmentSession(
                 tokens.issueAssessmentToken(usuarioId, jti, variante.id(), scope, recursoId, expira),
                 variante.id(), new ActivityScope(scope, recursoId), fuentes,
-                leer(variante.publicContentJson(), JsonNode.class), total, minimo, xp, 0, expira);
+                contenidoPublico, total, minimo, xp, 0, expira);
         idem.guardar(usuarioId, operacion, clave, carga, 201, escribir(respuesta));
         return respuesta;
     }
@@ -211,10 +221,19 @@ public class EvaluationService {
                 SELECT contenido::text AS contenido, claves_respuesta::text AS claves
                 FROM variantes_actividad WHERE id = ?
                 """, varianteId);
-        int total = CHALLENGE.equals(scope) ? 8 : 5;
+        JsonNode publico = leer((String) variante.get("contenido"), JsonNode.class);
+        String tipo = publico.path("type").asText("QUIZ");
+        int total = switch (tipo) {
+            case "WORD_SEARCH" -> publico.path("targetWords").size();
+            case "HANGMAN" -> publico.path("puzzles").size();
+            default -> publico.path("questions").size();
+        };
+        if (total == 0) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ACTIVITY_RESPONSE",
+                    "La actividad preparada no tiene ítems.");
+        }
         int minimo = CHALLENGE.equals(scope) ? 6 : 4;
-        int aciertos = corregir(leer((String) variante.get("contenido"), JsonNode.class),
-                leer((String) variante.get("claves"), JsonNode.class), respuestas, total);
+        int aciertos = corregir(publico, leer((String) variante.get("claves"), JsonNode.class), respuestas, total);
         boolean aprobado = aciertos >= minimo;
 
         int energiaGastada = 0;
@@ -305,14 +324,21 @@ public class EvaluationService {
     }
 
     private int corregir(JsonNode publico, JsonNode claves, List<JsonNode> respuestas, int total) {
+        return switch (publico.path("type").asText("QUIZ")) {
+            case "WORD_SEARCH" -> corregirSopa(publico, respuestas, total);
+            case "HANGMAN" -> corregirAhorcado(publico, claves, respuestas, total);
+            default -> corregirQuiz(publico, claves, respuestas, total);
+        };
+    }
+
+    private int corregirQuiz(JsonNode publico, JsonNode claves, List<JsonNode> respuestas, int total) {
         JsonNode preguntas = publico.path("questions");
         Map<String, Integer> indice = new HashMap<>();
         for (int i = 0; i < preguntas.size(); i++) {
             indice.put(preguntas.get(i).path("id").asText(), i);
         }
         if (respuestas.size() != total || (preguntas.size() > 0 && indice.size() != total)) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ACTIVITY_RESPONSE",
-                    "Las respuestas no corresponden a la actividad.");
+            throw invalida();
         }
         List<String> esperadas = new ArrayList<>();
         JsonNode respuestaClave = claves.path("answers");
@@ -327,18 +353,100 @@ public class EvaluationService {
             esperadas.add(id);
         }
         int aciertos = 0;
+        Set<String> vistos = new HashSet<>();
         for (JsonNode respuesta : respuestas) {
             String itemId = respuesta.path("itemId").asText();
             Integer idx = indice.get(itemId);
-            if (idx == null) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ACTIVITY_RESPONSE",
-                        "Respuesta desconocida.");
-            }
+            if (idx == null || !vistos.add(itemId)) throw invalida();
             if (idx < esperadas.size() && esperadas.get(idx).equals(respuesta.path("optionId").asText())) {
                 aciertos++;
             }
         }
         return aciertos;
+    }
+
+    private int corregirSopa(JsonNode publico, List<JsonNode> respuestas, int total) {
+        JsonNode palabras = publico.path("targetWords");
+        JsonNode celdas = publico.path("cells");
+        if (!palabras.isArray() || palabras.size() != total || respuestas.size() != total || !celdas.isArray()) {
+            throw invalida();
+        }
+        Map<String, String> objetivo = new HashMap<>();
+        for (JsonNode palabra : palabras) {
+            objetivo.put(palabra.path("id").asText(), palabra.path("word").asText());
+        }
+        Set<String> vistos = new HashSet<>();
+        int aciertos = 0;
+        for (JsonNode respuesta : respuestas) {
+            String id = respuesta.path("itemId").asText();
+            String esperada = objetivo.get(id);
+            if (esperada == null || !vistos.add(id)) throw invalida();
+            int fila = respuesta.path("startRow").asInt(-1);
+            int col = respuesta.path("startCol").asInt(-1);
+            int filaFin = respuesta.path("endRow").asInt(-1);
+            int colFin = respuesta.path("endCol").asInt(-1);
+            if (fila < 0 || col < 0 || filaFin < 0 || colFin < 0
+                    || fila >= celdas.size() || filaFin >= celdas.size()) throw invalida();
+            JsonNode inicio = celdas.get(fila), fin = celdas.get(filaFin);
+            if (!inicio.isArray() || !fin.isArray()
+                    || col >= inicio.size() || colFin >= fin.size()) throw invalida();
+            int df = filaFin - fila, dc = colFin - col;
+            if (df != 0 && dc != 0 && Math.abs(df) != Math.abs(dc)) throw invalida();
+            int largo = Math.max(Math.abs(df), Math.abs(dc)) + 1;
+            StringBuilder seleccion = new StringBuilder();
+            for (int i = 0; i < largo; i++) {
+                int f = fila + i * Integer.signum(df), c = col + i * Integer.signum(dc);
+                if (f < 0 || f >= celdas.size() || !celdas.get(f).isArray()
+                        || c < 0 || c >= celdas.get(f).size()) throw invalida();
+                seleccion.append(celdas.get(f).get(c).asText());
+            }
+            String texto = seleccion.toString();
+            if (esperada.equals(texto) || esperada.equals(seleccion.reverse().toString())) aciertos++;
+        }
+        return aciertos;
+    }
+
+    private int corregirAhorcado(JsonNode publico, JsonNode claves, List<JsonNode> respuestas, int total) {
+        JsonNode puzzles = publico.path("puzzles");
+        JsonNode palabras = claves.path("words");
+        if (!puzzles.isArray() || puzzles.size() != total || !palabras.isArray() || palabras.size() != total
+                || respuestas.size() != total) throw invalida();
+        Map<String, Integer> indice = new HashMap<>();
+        for (int i = 0; i < puzzles.size(); i++) {
+            indice.put(puzzles.get(i).path("id").asText(), i);
+        }
+        Set<String> vistos = new HashSet<>();
+        int aciertos = 0;
+        for (JsonNode respuesta : respuestas) {
+            String itemId = respuesta.path("itemId").asText();
+            Integer idx = indice.get(itemId);
+            if (idx == null || !vistos.add(itemId)) throw invalida();
+            JsonNode letras = respuesta.path("guessedLetters");
+            if (!letras.isArray()) throw invalida();
+            JsonNode termino = palabras.get(idx);
+            String palabra = termino.path("word").asText(termino.path("term").asText(""))
+                    .toUpperCase(java.util.Locale.ROOT);
+            if (palabra.isEmpty()) throw invalida();
+            Set<String> necesarias = new HashSet<>();
+            for (char letra : palabra.toCharArray()) necesarias.add(String.valueOf(letra));
+            Set<String> adivinadas = new HashSet<>();
+            int errores = 0;
+            int maxErrores = puzzles.get(idx).path("maxMistakes").asInt(0);
+            if (maxErrores <= 0) throw invalida();
+            for (JsonNode letra : letras) {
+                String valor = letra.asText("").trim().toUpperCase(java.util.Locale.ROOT);
+                if (!valor.matches("[A-ZÑ]") || !adivinadas.add(valor)) throw invalida();
+                if (!necesarias.contains(valor) && ++errores >= maxErrores) break;
+                if (adivinadas.containsAll(necesarias)) break;
+            }
+            if (errores < maxErrores && adivinadas.containsAll(necesarias)) aciertos++;
+        }
+        return aciertos;
+    }
+
+    private ApiException invalida() {
+        return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_ACTIVITY_RESPONSE",
+                "Las respuestas no corresponden a la actividad.");
     }
 
     private boolean progresoLeccion(UUID usuarioId, UUID leccionId, UUID varianteId, int aciertos, Instant ahora) {

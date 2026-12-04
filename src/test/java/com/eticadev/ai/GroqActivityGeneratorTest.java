@@ -153,7 +153,7 @@ class GroqActivityGeneratorTest {
         assertThat(publicNode.path("type").asText()).isEqualTo("HANGMAN");
         assertThat(publicNode.path("puzzles")).hasSize(5);
         assertThat(publicNode.path("puzzles").get(0).path("wordLength").asInt()).isEqualTo(5);
-        assertThat(publicNode.path("puzzles").get(0).path("maxMistakes").asInt()).isEqualTo(5);
+        assertThat(publicNode.path("puzzles").get(0).path("maxMistakes").asInt()).isEqualTo(6);
         assertThat(keyNode.path("words")).hasSize(5);
     }
 

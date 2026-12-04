@@ -52,7 +52,7 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             respuestas.add(0);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
     }
 
     private GenerationDraft sopa(GenerationRequest request) {
@@ -71,11 +71,13 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             objetivos.add(item.deepCopy());
         }
         ArrayNode celdas = actividad.putArray("cells");
-        for (int fila = 0; fila < 8; fila++) {
+        var terms = PALABRAS.stream().limit(request.itemCount())
+                .map(p -> new com.eticadev.ai.validation.GeneratedActivityValidator.ValidatedTerm(p, "Concepto de ética en TI"))
+                .toList();
+        var board = new com.eticadev.ai.generator.WordGameBuilder().buildWordSearch(terms);
+        for (var fila : board.cells()) {
             ArrayNode filaNode = celdas.addArray();
-            for (int col = 0; col < 8; col++) {
-                filaNode.add(String.valueOf((char) ('A' + (fila + col) % 26)));
-            }
+            fila.forEach(filaNode::add);
         }
         actividad.put("requiredWords", request.itemCount());
         ObjectNode claves = json.createObjectNode();
@@ -84,7 +86,7 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             words.addObject().put("word", PALABRAS.get(i % PALABRAS.size()));
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
     }
 
     private GenerationDraft ahorcado(GenerationRequest request) {
@@ -106,12 +108,12 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             puzzle.put("id", "h" + i);
             puzzle.put("hint", "Pista de demostración " + (i + 1));
             puzzle.put("wordLength", palabra.length());
-            puzzle.put("maxMistakes", 5);
+            puzzle.put("maxMistakes", 6);
             puzzles.add(puzzle);
             words.addObject().put("word", palabra);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
     }
 
     private String primeraFrase(GenerationRequest request, int indice) {
