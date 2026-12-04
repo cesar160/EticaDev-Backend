@@ -18,6 +18,22 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
 
     private static final List<String> PALABRAS = List.of(
             "ETICA", "DATOS", "PRIVACIDAD", "SEGURIDAD", "LICENCIA", "ACCESO");
+    private static final List<String> PREGUNTAS = List.of(
+            "¿Qué idea se explica en esta lección?",
+            "¿Qué afirmación está respaldada por el contenido educativo?",
+            "¿Cuál de estas ideas coincide con lo aprendido?",
+            "Según la lección, ¿qué afirmación puedes sostener?",
+            "¿Qué conclusión se desprende del material de la lección?");
+    private static final List<String> DISTRACTORES = List.of(
+            "Compartir datos personales sin comprobar quién los recibirá.",
+            "Elegir siempre la opción más rápida sin analizar sus consecuencias.",
+            "Copiar recursos ajenos sin revisar su licencia.",
+            "Tratar la privacidad como un detalle opcional del producto.",
+            "Dejar la seguridad para después de publicar el software.",
+            "Ignorar a las personas afectadas por una funcionalidad.",
+            "Tomar decisiones técnicas sin documentar sus motivos.",
+            "Suponer que una herramienta decide por sí sola qué es ético.",
+            "Reutilizar información privada sin pedir autorización.");
 
     private final ObjectMapper json;
 
@@ -44,12 +60,17 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             String afirmacion = primeraFrase(request, i);
             ObjectNode pregunta = preguntas.addObject();
             pregunta.put("id", "q" + i);
-            pregunta.put("prompt", "Según el contenido oficial: " + afirmacion + " ¿Es correcta?");
+            pregunta.put("prompt", PREGUNTAS.get(i % PREGUNTAS.size()));
             ArrayNode opciones = pregunta.putArray("options");
-            opciones.addObject().put("id", "a").put("text", "Sí, corresponde al contenido oficial.");
-            opciones.addObject().put("id", "b").put("text", "No, corresponde a otro tema.");
-            opciones.addObject().put("id", "c").put("text", "No se menciona en el material.");
-            respuestas.add(0);
+            int correcta = i % 4;
+            int distractor = 0;
+            for (int j = 0; j < 4; j++) {
+                String texto = j == correcta
+                        ? afirmacion
+                        : DISTRACTORES.get((i * 3 + distractor++) % DISTRACTORES.size());
+                opciones.addObject().put("id", String.valueOf((char) ('a' + j))).put("text", texto);
+            }
+            respuestas.add(correcta);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
                 request.contentVersionIds(), request.schemaVersion(), "demo-local");
@@ -129,9 +150,6 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
         int fin = texto.indexOf('.');
         if (fin > 0) {
             texto = texto.substring(0, fin + 1);
-        }
-        if (texto.length() > 180) {
-            texto = texto.substring(0, 177).trim() + "...";
         }
         return texto;
     }

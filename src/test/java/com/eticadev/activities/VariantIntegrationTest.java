@@ -76,6 +76,26 @@ class VariantIntegrationTest extends PostgresSpringBaseTest {
     }
 
     @Test
+    void quizDeTresOpcionesPersistidoNoSeReutiliza() throws Exception {
+        ObjectNode anterior = quizPublico(5);
+        anterior.withArray("questions").forEach(pregunta ->
+                ((ArrayNode) pregunta.path("options")).remove(3));
+        UUID vieja = UUID.randomUUID();
+        jdbc.update("INSERT INTO variantes_actividad(id, contexto_tipo, leccion_id, tipo_juego, "
+                        + "contenido, claves_respuesta, version_esquema, validada, activa) "
+                        + "VALUES (?, 'leccion', ?, 'quiz', CAST(? AS jsonb), CAST(? AS jsonb), 3, true, true)",
+                vieja, leccion, anterior.toString(), respuestasQuiz(5).toString());
+        jdbc.update("INSERT INTO variantes_fuentes(variante_id, version_leccion_id) VALUES (?, ?)", vieja, version);
+        when(generator.generate(any())).thenReturn(quiz(5, List.of(version)));
+
+        var nueva = service.obtener(ContextType.LECCION, GameType.QUIZ, leccion, List.of(version), 5);
+
+        assertNotEquals(vieja, nueva.id());
+        assertEquals(4, json.readTree(nueva.publicContentJson()).path("questions").get(0).path("options").size());
+        verify(generator, times(1)).generate(any());
+    }
+
+    @Test
     void proveedorCaidoDevuelve503YNuncaDescuentaEnergia() {
         when(generator.generate(any())).thenThrow(new GenerationException("timeout"));
 
@@ -183,6 +203,8 @@ class VariantIntegrationTest extends PostgresSpringBaseTest {
             ObjectNode b = opciones.addObject();
             b.put("id", "b");
             b.put("text", "Opción B");
+            opciones.addObject().put("id", "c").put("text", "Opción C");
+            opciones.addObject().put("id", "d").put("text", "Opción D");
         }
         return publico;
     }
