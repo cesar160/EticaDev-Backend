@@ -1,10 +1,10 @@
 # EticaDev-Backend
 
-Rama `feature/database` — responsabilidad del Integrante 1: diseño físico PostgreSQL, migraciones Flyway y pruebas de esquema.
+Diseño físico PostgreSQL, migraciones Flyway y pruebas de esquema (responsabilidad del Integrante 1).
 
 ## Qué contiene
 
-- `src/main/resources/db/migration/V1..V8__*.sql`: modelo v6 de **22 tablas** migrado en orden, más la carga idempotente del catálogo educativo oficial v1.
+- `src/main/resources/db/migration/V1..V9__*.sql`: modelo v6 de **22 tablas** migrado en orden, más la carga idempotente del catálogo educativo oficial v1 (V9 ajusta el tipo de actividad final por lección).
 - `src/main/resources/application-db.yml`: configuración Flyway/Datasource para la app Spring Boot del Integrante 3 (sin credenciales).
 - `src/test/java/com/eticadev/db/`: pruebas con **PostgreSQL 16 real** vía Testcontainers.
 - `docs/db/`: kit de especificación, DBML v6 sincronizado, auditoría de relaciones, inventario de FKs/índices y notas de ejecución.
@@ -18,6 +18,10 @@ mvn test
 ```
 
 No se usan H2 ni suposiciones sobre compatibilidad: las restricciones se verifican contra PostgreSQL real.
+
+## Limitaciones conocidas (seguridad)
+
+- **Ventana residual del access JWT:** el access token vive 15 minutos y es stateless. `logout` y el cambio de contraseña revocan la sesión/familia en la base de datos, pero un access token ya emitido sigue siendo aceptado por el resource server hasta que expira (no se consulta la revocación en cada petición). Es una limitación conocida y caracterizada con el test `DEL-08` (`AuthIntegrationTest.accessJwtEmitidoSigueVigenteHastaExpirarTrasRestringirLaCuenta`). Mitigaciones usadas: el access dura solo 15 min y el `refresh` (7 días) sí se revoca de inmediato.
 
 ## Límites
 
