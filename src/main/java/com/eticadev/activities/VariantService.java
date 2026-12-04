@@ -18,12 +18,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Reutiliza variantes validadas; si no existe, pide un borrador al puerto interno,
@@ -70,6 +72,9 @@ public class VariantService {
             throw noDisponible(ex);
         }
         validar(borrador, peticion);
+        if (juego == GameType.QUIZ) {
+            borrador = distribuirRespuestas(borrador);
+        }
 
         UUID id = UUID.randomUUID();
         String claves = borrador.answerKeyJson();
@@ -128,6 +133,7 @@ public class VariantService {
             // La clave de respuesta existe en BD pero nunca se expone en este DTO publico.
             String claves = jdbc.queryForObject(
                     "SELECT claves_respuesta::text FROM variantes_actividad WHERE id = ?", String.class, id);
+            if (juego == GameType.QUIZ && respuestasConcentradas(claves, items)) continue;
             Set<UUID> guardadas;
             if (contexto == ContextType.REPASO) {
                 guardadas = new HashSet<>();
@@ -233,6 +239,58 @@ public class VariantService {
             }
         }
         return true;
+    }
+
+    /** Una variante existente con todas las respuestas en la misma letra no vuelve a usarse. */
+    private boolean respuestasConcentradas(String claves, int esperadas) {
+        try {
+            JsonNode respuestas = json.readTree(claves).path("answers");
+            if (!respuestas.isArray() || respuestas.size() != esperadas) return true;
+            int primera = respuestas.get(0).asInt(-1);
+            boolean concentradas = true;
+            for (JsonNode respuesta : respuestas) {
+                if (!respuesta.isInt() || respuesta.asInt() < 0 || respuesta.asInt() > 3) return true;
+                if (respuesta.asInt() != primera) concentradas = false;
+            }
+            return respuestas.size() >= 4 && concentradas;
+        } catch (JsonProcessingException ex) {
+            return true;
+        }
+    }
+
+    /** Reordena las opciones y su clave privada juntas; la corrección no depende del patrón del modelo. */
+    private GenerationDraft distribuirRespuestas(GenerationDraft borrador) {
+        try {
+            ObjectNode publico = (ObjectNode) json.readTree(borrador.publicContentJson());
+            ObjectNode claves = (ObjectNode) json.readTree(borrador.answerKeyJson());
+            ArrayNode preguntas = (ArrayNode) publico.path("questions");
+            ArrayNode respuestas = (ArrayNode) claves.path("answers");
+            if (respuestas.size() != preguntas.size()) throw noDisponible(null);
+            int inicio = ThreadLocalRandom.current().nextInt(4);
+            for (int i = 0; i < preguntas.size(); i++) {
+                JsonNode indice = respuestas.get(i);
+                if (!indice.isInt() || indice.asInt() < 0 || indice.asInt() > 3) throw noDisponible(null);
+                ObjectNode pregunta = (ObjectNode) preguntas.get(i);
+                ArrayNode originales = (ArrayNode) pregunta.path("options");
+                JsonNode correcta = originales.get(indice.asInt()).deepCopy();
+                List<JsonNode> incorrectas = new ArrayList<>();
+                for (int j = 0; j < originales.size(); j++) {
+                    if (j != indice.asInt()) incorrectas.add(originales.get(j).deepCopy());
+                }
+                Collections.shuffle(incorrectas);
+                int nuevaPosicion = (i + inicio) % 4;
+                ArrayNode opciones = json.createArrayNode();
+                for (int j = 0, k = 0; j < 4; j++) {
+                    opciones.add(j == nuevaPosicion ? correcta : incorrectas.get(k++));
+                }
+                pregunta.set("options", opciones);
+                respuestas.set(i, json.getNodeFactory().numberNode(nuevaPosicion));
+            }
+            return new GenerationDraft(publico.toString(), claves.toString(),
+                    borrador.sourceVersionIds(), borrador.schemaVersion(), borrador.modelId());
+        } catch (JsonProcessingException ex) {
+            throw noDisponible(ex);
+        }
     }
 
     private ApiException noDisponible(Exception causa) {

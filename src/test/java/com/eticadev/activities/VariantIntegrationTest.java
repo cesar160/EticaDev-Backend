@@ -20,6 +20,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -92,6 +93,46 @@ class VariantIntegrationTest extends PostgresSpringBaseTest {
 
         assertNotEquals(vieja, nueva.id());
         assertEquals(4, json.readTree(nueva.publicContentJson()).path("questions").get(0).path("options").size());
+        verify(generator, times(1)).generate(any());
+    }
+
+    @Test
+    void distribuyeRespuestasDelProveedorSinCambiarLaOpcionCorrecta() throws Exception {
+        ObjectNode claves = json.createObjectNode();
+        ArrayNode respuestas = claves.putArray("answers");
+        for (int i = 0; i < 5; i++) respuestas.add(1);
+        when(generator.generate(any())).thenReturn(new GenerationDraft(
+                quizPublico(5).toString(), claves.toString(), List.of(version), 3, "modelo-falso"));
+
+        var variante = service.obtener(ContextType.LECCION, GameType.QUIZ, leccion, List.of(version), 5);
+        JsonNode preguntas = json.readTree(variante.publicContentJson()).path("questions");
+        JsonNode orden = json.readTree(variante.answerKeyJson()).path("answers");
+        HashSet<Integer> posiciones = new HashSet<>();
+        for (int i = 0; i < 5; i++) {
+            int correcta = orden.get(i).asInt();
+            posiciones.add(correcta);
+            assertEquals("Opción B", preguntas.get(i).path("options").get(correcta).path("text").asText());
+            assertEquals(4, preguntas.get(i).path("options").size());
+        }
+        assertEquals(4, posiciones.size());
+        assertFalse(variante.publicContentJson().contains("correctIndex"));
+    }
+
+    @Test
+    void quizPersistidoConTodasLasRespuestasEnLaMismaLetraSeRegenera() throws Exception {
+        ObjectNode claves = json.createObjectNode();
+        ArrayNode respuestas = claves.putArray("answers");
+        for (int i = 0; i < 5; i++) respuestas.add(1);
+        UUID vieja = UUID.randomUUID();
+        jdbc.update("INSERT INTO variantes_actividad(id, contexto_tipo, leccion_id, tipo_juego, "
+                        + "contenido, claves_respuesta, version_esquema, validada, activa) "
+                        + "VALUES (?, 'leccion', ?, 'quiz', CAST(? AS jsonb), CAST(? AS jsonb), 3, true, true)",
+                vieja, leccion, quizPublico(5).toString(), claves.toString());
+        jdbc.update("INSERT INTO variantes_fuentes(variante_id, version_leccion_id) VALUES (?, ?)", vieja, version);
+        when(generator.generate(any())).thenReturn(quiz(5, List.of(version)));
+
+        var nueva = service.obtener(ContextType.LECCION, GameType.QUIZ, leccion, List.of(version), 5);
+        assertNotEquals(vieja, nueva.id());
         verify(generator, times(1)).generate(any());
     }
 
