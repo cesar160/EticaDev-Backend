@@ -143,6 +143,23 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!-- Recursos normales de la aplicacion. -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+      </resource>
+      <!-- Semilla legal DEMO: unica fuente de verdad, incluida en el classpath para la
+           siembra automatica del perfil academic-demo (DemoLegalSeeder). -->
+      <resource>
+        <directory>scripts</directory>
+        <targetPath>legal</targetPath>
+        <filtering>false</filtering>
+        <includes>
+          <include>seed-legal-demo.sql</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>

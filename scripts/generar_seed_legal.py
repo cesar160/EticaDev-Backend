@@ -3,10 +3,10 @@
 Uso (desde cualquier directorio):
     python generar_seed_legal.py
 
-Fuente única de verdad: ../documentos_legales_plantilla.json (paquete legal v1.0, BORRADOR).
-El generador verifica el hash declarado del borrador, añade un aviso académico visible y
-calcula un NUEVO hash para el documento DEMO resultante. Solo se sirve con
-eticadev.legal.allow-drafts=false / allow-demo=true (perfil 'local'). NO usar en producción.
+Fuente única de verdad: scripts/fuentes/documentos_legales_plantilla_demo.json (textos DEMO
+completos, sin marcadores). El generador verifica el hash declarado del texto, añade un aviso
+académico visible y calcula un NUEVO hash para el documento DEMO resultante. Solo se sirve con
+eticadev.legal.allow-demo=true (perfiles 'local'/'academic-demo'). NO usar en producción.
 """
 import hashlib
 import json
@@ -15,7 +15,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 # Fuente DEMO controlada y versionada: el generador funciona desde un clon limpio.
-# Contiene marcadores [[...]] y ningún dato real; nunca se publica como PUBLICADO.
+# Contiene los textos DEMO completos, SIN marcadores [[...]] y sin datos reales; nunca se publica como PUBLICADO.
 FUENTE = RAIZ / "scripts" / "fuentes" / "documentos_legales_plantilla_demo.json"
 SALIDA = RAIZ / "scripts" / "seed-legal-demo.sql"
 IDS = {"terminos": "00000000-0000-4000-8000-000000000080",
@@ -25,7 +25,7 @@ VERSION_DEMO = "1.0.0-demo"
 AVISO_DEMO = (
     "DOCUMENTO DE DEMOSTRACIÓN ACADÉMICA. Ejemplo para la clase de Ética y Legislación "
     "en Tecnologías de la Información. NO está aprobado para publicación, NO constituye "
-    "un aviso de privacidad ni términos vigentes. Los campos [[...]] son ilustrativos."
+    "un aviso de privacidad ni términos vigentes. Se usa solo con cuentas y datos ficticios."
 )
 # La columna fecha_publicacion es NOT NULL en la migracion V1 de I1. Esta fecha es la del
 # texto de trabajo (29/11/2026), NO una autorizacion de publicacion. Se propone a I1 una
@@ -48,8 +48,8 @@ def main() -> None:
     paquete = json.loads(FUENTE.read_text(encoding="utf-8"))
     lineas = [
         "-- Semilla SOLO para demostracion academica en local.",
-        "-- Generada desde documentos_legales_plantilla.json (paquete legal v1.0, BORRADOR).",
-        "-- Version 1.0.0-demo: aviso academico visible + texto de ejemplo con marcadores [[...]].",
+        "-- Generada desde scripts/fuentes/documentos_legales_plantilla_demo.json (textos DEMO completos).",
+        "-- Version 1.0.0-demo: aviso academico visible + texto DEMO completo SIN marcadores [[...]].",
         "-- NO son documentos publicados ni aprobados; NO usar en produccion.",
         "-- El backend solo los sirve con eticadev.legal.allow-demo=true (perfil 'local').",
         "-- activo=true y fecha_publicacion son necesarios por las migraciones V1/V6 de I1;",
@@ -67,8 +67,8 @@ def main() -> None:
         declarado = doc["hash_contenido_sha256_propuesto"]
         if sha256(original) != declarado.lower():
             raise SystemExit(f"Hash declarado no coincide para {tipo}: {declarado} != {sha256(original)}")
-        if not re.search(r"\[\[.*?\]\]", original, re.DOTALL):
-            raise SystemExit(f"Se esperaban marcadores [[...]] en el borrador de {tipo}")
+        if re.search(r"\[\[.*?\]\]", original, re.DOTALL):
+            raise SystemExit(f"El texto DEMO de {tipo} no debe contener marcadores [[...]]")
 
         contenido = f"> **{AVISO_DEMO}**\n\n{original}"
         filas.append(

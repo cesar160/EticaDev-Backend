@@ -1,8 +1,17 @@
-# Demo académica remota (preparación; NO desplegada)
+# Demo académica remota (perfil `academic-demo`)
 
 Este perfil permite únicamente demostraciones temporales con datos sintéticos. No publica
 textos jurídicos definitivos ni autoriza usuarios reales. El servicio tendrá una URL pública,
 aunque se comparta solo con el profesor. El perfil `prod` conserva su bloqueo legal.
+
+## Arranque y siembra automática
+
+El servicio arranca con el perfil `academic-demo` (ver `Procfile`). Al iniciar, el componente
+`DemoLegalSeeder` (`@Profile("academic-demo")`) ejecuta la semilla versionada
+`scripts/seed-legal-demo.sql` —incluida en el jar como `legal/seed-legal-demo.sql`— y hace un
+upsert idempotente de los dos documentos DEMO (ids `...0080`/`...0090`, versión `1.0.0-demo`).
+No hace falta `psql` ni SQL manual: al desplegar, ambos documentos quedan disponibles con
+`estado=DEMO`, `version=1.0.0-demo` y `avisoAcademico`. Reiniciar o redeployar no duplica filas.
 
 ## Antes de pedir autorización para crear recursos
 
@@ -31,10 +40,10 @@ aunque se comparta solo con el profesor. El perfil `prod` conserva su bloqueo le
 
 ## Encendido y comprobación (solo tras autorización)
 
-Verificar Flyway V1–V9 en el PostgreSQL **demo** vacío; aplicar la semilla existente
-`scripts/seed-legal-demo.sql` **solo a demo** y comprobar que ambos documentos responden
-con `estado=DEMO`, `version=1.0.0-demo` y `avisoAcademico`. No ejecutar
-`generar_seed_legal_publicado.py`. Confirmar `GET /actuator/health`, acceso limitado al
+Verificar Flyway V1–V9 en el PostgreSQL **demo** vacío. La semilla `scripts/seed-legal-demo.sql`
+se aplica **sola** al arrancar el perfil `academic-demo` (`DemoLegalSeeder`); no ejecutar SQL manual
+ni `generar_seed_legal_publicado.py`. Comprobar que ambos documentos responden con `estado=DEMO`,
+`version=1.0.0-demo` y `avisoAcademico`. Confirmar `GET /actuator/health`, acceso limitado al
 registro, login y actividades de quiz/sopa/ahorcado con datos sintéticos. La solicitud de
 eliminación devuelve `202 RECEIVED` y folio: no borra inmediatamente la cuenta.
 

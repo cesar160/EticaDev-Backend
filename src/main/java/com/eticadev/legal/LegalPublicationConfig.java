@@ -26,7 +26,7 @@ public class LegalPublicationConfig {
     public static final String AVISO_DEMO =
             "DOCUMENTO DE DEMOSTRACIÓN ACADÉMICA. Ejemplo para la clase de Ética y Legislación "
             + "en Tecnologías de la Información. NO está aprobado para publicación, NO constituye "
-            + "un aviso de privacidad ni términos vigentes. Los campos [[...]] son ilustrativos.";
+            + "un aviso de privacidad ni términos vigentes. Se usa solo con cuentas y datos ficticios.";
 
     /** Aviso visible para borradores: texto de trabajo, nunca entregado a clientes por defecto. */
     public static final String AVISO_BORRADOR =
