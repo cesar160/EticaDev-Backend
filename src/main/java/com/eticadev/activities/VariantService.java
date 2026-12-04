@@ -54,7 +54,7 @@ public class VariantService {
     public Variant obtener(ContextType contexto, GameType juego, UUID scopeId,
                            List<UUID> versionesFuente, int items) {
         List<UUID> fuentes = new ArrayList<>(new LinkedHashSet<>(versionesFuente));
-        Variant reutilizable = buscarValida(contexto, juego, scopeId, fuentes);
+        Variant reutilizable = buscarValida(contexto, juego, scopeId, fuentes, items);
         if (reutilizable != null) {
             return reutilizable;
         }
@@ -102,13 +102,20 @@ public class VariantService {
         return new Variant(id, juego, borrador.publicContentJson(), claves, fuentes);
     }
 
-    private Variant buscarValida(ContextType contexto, GameType juego, UUID scopeId, List<UUID> fuentes) {
+    private Variant buscarValida(ContextType contexto, GameType juego, UUID scopeId, List<UUID> fuentes, int items) {
         List<Map<String, Object>> filas = jdbc.queryForList("""
                 SELECT id, contenido::text AS contenido, version_esquema FROM variantes_actividad
                 WHERE validada AND activa AND contexto_tipo = ? AND tipo_juego = ?
                 """, contexto(contexto), juego.name().equals("SOPA") ? "sopa_letras" : juego.name().toLowerCase());
         for (Map<String, Object> fila : filas) {
             if (((Number) fila.get("version_esquema")).intValue() < SCHEMA_VERSION) continue;
+            if (juego == GameType.QUIZ) {
+                try {
+                    if (!quizValido(json.readTree((String) fila.get("contenido")), items)) continue;
+                } catch (JsonProcessingException ex) {
+                    continue;
+                }
+            }
             UUID id = (UUID) fila.get("id");
             if (scopeId != null) {
                 UUID guardado = jdbc.queryForObject("""
@@ -175,17 +182,7 @@ public class VariantService {
             int esperados = peticion.itemCount();
             switch (peticion.gameType()) {
                 case QUIZ -> {
-                    JsonNode preguntas = publico.get("questions");
-                    if (preguntas == null || !preguntas.isArray() || preguntas.size() != esperados) {
-                        throw noDisponible(null);
-                    }
-                    for (JsonNode pregunta : preguntas) {
-                        JsonNode opciones = pregunta.get("options");
-                        if (pregunta.get("prompt") == null || opciones == null
-                                || !opciones.isArray() || opciones.size() < 2) {
-                            throw noDisponible(null);
-                        }
-                    }
+                    if (!quizValido(publico, esperados)) throw noDisponible(null);
                 }
                 case SOPA, AHORCADO -> {
                     String campo = peticion.gameType() == GameType.SOPA ? "words" : "terms";
@@ -215,6 +212,27 @@ public class VariantService {
         } catch (JsonProcessingException | RuntimeException ex) {
             throw noDisponible(ex);
         }
+    }
+
+    private boolean quizValido(JsonNode publico, int esperados) {
+        JsonNode preguntas = publico.path("questions");
+        if (!preguntas.isArray() || preguntas.isEmpty() || (esperados > 0 && preguntas.size() != esperados)) return false;
+        Set<String> idsPregunta = new HashSet<>();
+        for (JsonNode pregunta : preguntas) {
+            String preguntaId = pregunta.path("id").asText("");
+            if (preguntaId.isBlank() || pregunta.path("prompt").asText("").isBlank()
+                    || !idsPregunta.add(preguntaId)) return false;
+            JsonNode opciones = pregunta.path("options");
+            if (!opciones.isArray() || opciones.size() != 4) return false;
+            Set<String> ids = new HashSet<>();
+            Set<String> textos = new HashSet<>();
+            for (JsonNode opcion : opciones) {
+                String id = opcion.path("id").asText("");
+                String texto = opcion.path("text").asText("").trim();
+                if (id.isBlank() || texto.isBlank() || !ids.add(id) || !textos.add(texto)) return false;
+            }
+        }
+        return true;
     }
 
     private ApiException noDisponible(Exception causa) {

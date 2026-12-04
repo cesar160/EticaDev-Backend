@@ -411,6 +411,8 @@ class EvaluationIntegrationTest extends PostgresSpringBaseTest {
             ObjectNode b = opciones.addObject();
             b.put("id", "b");
             b.put("text", "Opción B");
+            opciones.addObject().put("id", "c").put("text", "Opción C");
+            opciones.addObject().put("id", "d").put("text", "Opción D");
         }
         return actividad;
     }
