@@ -42,10 +42,28 @@ class LegalPublicationConfigTest {
         assertThrows(IllegalStateException.class, malConfigurado::verificarConfiguracion);
     }
 
+    @Test
+    void demoRemotaNoAceptaBorradoresAprobacionFalsaNiPerfilesMezclados() {
+        LegalPublicationConfig valida = config("academic-demo", false, true, "", "", "", "", false);
+        valida.verificarConfiguracion();
+        assertTrue(valida.permitirDemo());
+        assertFalse(valida.permitirBorradores());
+
+        assertThrows(IllegalStateException.class,
+                config("academic-demo", true, true, "", "", "", "", false)::verificarConfiguracion);
+        assertThrows(IllegalStateException.class,
+                config("academic-demo", false, false, "", "", "", "", false)::verificarConfiguracion);
+        assertThrows(IllegalStateException.class,
+                config("academic-demo", false, true, "R", "D", "C", "P", true)::verificarConfiguracion);
+        assertThrows(IllegalStateException.class,
+                config("prod,academic-demo", false, true, "", "", "", "", false)::verificarConfiguracion);
+    }
+
     private LegalPublicationConfig config(String perfil, boolean drafts, boolean demo,
                                           String responsable, String domicilio, String correo,
                                           String proveedores, boolean revision) {
-        MockEnvironment entorno = new MockEnvironment().withProperty("spring.profiles.active", perfil);
+        MockEnvironment entorno = new MockEnvironment();
+        entorno.setActiveProfiles(perfil.split(","));
         return new LegalPublicationConfig(entorno, drafts, demo, responsable, domicilio, correo,
                 proveedores, revision);
     }

@@ -43,7 +43,8 @@ class DemoSeedIntegrityTest {
             String declarado = doc.get("hash_contenido_sha256_propuesto").asText();
 
             assertTrue(tipo.equals("terminos") || tipo.equals("privacidad"));
-            assertTrue(contenido.contains("[["), "El borrador DEMO debe conservar marcadores ilustrativos");
+            assertFalse(LegalDocumentIntegrity.contieneMarcadores(contenido),
+                    "El texto DEMO completo no debe contener marcadores [[...]]");
             assertFalse(contenido.contains(LegalPublicationConfig.AVISO_DEMO));
             assertEquals(declarado, sha256(contenido), "El hash declarado del borrador no coincide");
 
