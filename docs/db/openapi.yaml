@@ -704,6 +704,39 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/RateLimited'
+  /evaluations/reveal:
+    post:
+      tags:
+      - Evaluaciones
+      summary: Revelar en vivo el estado del ahorcado sin consumir el intento
+      operationId: revealHangmanLetter
+      description: 'Consulta de solo lectura usada por el cliente durante un ahorcado: recalcula
+        la máscara revelada y los fallos restantes a partir de las letras adivinadas. No expone
+        la palabra objetivo, no consume el token ni otorga puntuación; el cierre del intento
+        sigue correspondiendo a /evaluations/submit.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HangmanRevealRequest'
+      responses:
+        '200':
+          description: Solicitud atendida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HangmanReveal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /evaluations/attempts:
     get:
       tags:
@@ -2299,6 +2332,47 @@ components:
           items:
             $ref: '#/components/schemas/ActivityAnswer'
           minItems: 1
+    HangmanRevealRequest:
+      type: object
+      additionalProperties: false
+      description: Consulta de solo lectura del estado en vivo del ahorcado durante una evaluación.
+        No consume el token ni otorga puntuación.
+      required:
+      - assessmentToken
+      - itemId
+      - guessedLetters
+      properties:
+        assessmentToken:
+          type: string
+        itemId:
+          type: string
+        guessedLetters:
+          type: array
+          items:
+            type: string
+    HangmanReveal:
+      type: object
+      additionalProperties: false
+      required:
+      - itemId
+      - revealedMask
+      - mistakesRemaining
+      - finished
+      - won
+      properties:
+        itemId:
+          type: string
+        revealedMask:
+          type: string
+          description: Máscara con las letras ya reveladas; los caracteres aún ocultos no exponen
+            la palabra objetivo.
+        mistakesRemaining:
+          type: integer
+          minimum: 0
+        finished:
+          type: boolean
+        won:
+          type: boolean
     BadgeAward:
       type: object
       additionalProperties: false
