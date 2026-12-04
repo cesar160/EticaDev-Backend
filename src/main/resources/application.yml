@@ -56,6 +56,8 @@ eticadev:
     access-code: ${ETICADEV_DEMO_ACCESS_CODE:}
     # En modo demostracion solo se crean cuentas ficticias ( dominios permitidos ).
     email-domains: ${ETICADEV_DEMO_EMAIL_DOMAINS:ejemplo.com,example.com,ficticio.com,demo.local,test.local}
+    # Si es false, en modo demostracion se acepta cualquier correo (no exige dominios ficticios).
+    restrict-email-domains: ${ETICADEV_DEMO_RESTRICT_EMAILS:true}
   arco:
     # Valor técnico para responseDueAt; NO constituye un plazo legal. Debe fijarse con revisión jurídica.
     response-days: ${ETICADEV_ARCO_RESPONSE_DAYS:0}

@@ -7,3 +7,5 @@ eticadev:
     allow-demo: true
   demo:
     email-domains: example.com,example.net,example.org
+    # Permite registrar cuentas con cualquier correo durante la demo (sin exigir dominios ficticios).
+    restrict-email-domains: false
