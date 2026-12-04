@@ -26,6 +26,13 @@ public final class EvaluationDtos {
     public record AssessmentSubmission(String assessmentToken, List<JsonNode> answers) {
     }
 
+    public record HangmanRevealRequest(String assessmentToken, String itemId, List<String> guessedLetters) {
+    }
+
+    public record HangmanReveal(String itemId, String revealedMask, int mistakesRemaining,
+                                boolean finished, boolean won) {
+    }
+
     public record BadgeAward(String id, String name) {
     }
 

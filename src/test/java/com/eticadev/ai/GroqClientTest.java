@@ -14,6 +14,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.ExpectedCount.times;
@@ -68,6 +71,27 @@ class GroqClientTest {
 
         assertThat(result.path("questions")).hasSize(1);
         assertThat(result.path("questions").get(0).path("correctIndex").asInt()).isZero();
+        server.verify();
+    }
+
+    @Test
+    void cuerpoEnviadoAGroqNoContieneDatosPersonales() throws Exception {
+        String okBody = """
+                {"choices":[{"message":{"content":"{\\"terms\\":[]}"}}]}
+                """;
+
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
+                .andExpect(request -> {
+                    String cuerpo = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
+                    JsonNode json = objectMapper.readTree(cuerpo);
+                    Set<String> claves = new HashSet<>();
+                    json.fieldNames().forEachRemaining(claves::add);
+                    assertThat(claves).containsExactlyInAnyOrder(
+                            "model", "temperature", "messages", "response_format");
+                })
+                .andRespond(withSuccess(okBody, MediaType.APPLICATION_JSON));
+
+        groqClient.sendChatCompletion("sys", "usr", "quiz_draft_v1", dummySchema);
         server.verify();
     }
 

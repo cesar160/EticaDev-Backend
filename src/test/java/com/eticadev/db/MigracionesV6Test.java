@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigracionesV6Test extends PostgresBaseTest {
 
     @Test
-    void aplicaOchoMigracionesYReiniciarNoLasRepite() throws SQLException {
-        assertEquals(8L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
+    void aplicaNueveMigracionesYReiniciarNoLasRepite() throws SQLException {
+        assertEquals(9L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
 
         Flyway.configure()
                 .dataSource(jdbcUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
@@ -27,8 +27,8 @@ class MigracionesV6Test extends PostgresBaseTest {
                 .load()
                 .migrate();
 
-        assertEquals(8L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
-        assertEquals("8", queryString(
+        assertEquals(9L, countLong("SELECT count(*) FROM flyway_schema_history WHERE success = true"));
+        assertEquals("9", queryString(
                 "SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank DESC LIMIT 1"));
     }
 

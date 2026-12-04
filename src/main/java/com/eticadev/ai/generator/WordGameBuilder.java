@@ -17,7 +17,7 @@ import java.util.Random;
 public class WordGameBuilder {
 
     private static final String FILLER_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int DEFAULT_MAX_MISTAKES = 5;
+    private static final int DEFAULT_MAX_MISTAKES = 6;
     private static final int[][] DIRECTIONS = {
             {0, 1},   // Horizontal derecha
             {1, 0},   // Vertical abajo

@@ -194,6 +194,128 @@ class GameIntegrationTest extends PostgresSpringBaseTest {
         return UUID.fromString(json.readTree(cuerpo).get("id").asText());
     }
 
+    private JsonNode iniciarPalabras(String tipo) throws Exception {
+        org.mockito.Mockito.doAnswer(inv ->
+                new com.eticadev.activities.port.LocalDemoActivityGenerator(json).generate(inv.getArgument(0)))
+                .when(generator).generate(any());
+        return json.readTree(mockMvc.perform(post("/api/v1/games/sessions")
+                        .header("Authorization", "Bearer " + access)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"gameType\":\"" + tipo + "\",\"mode\":\"GENERAL\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private JsonNode accion(JsonNode sesion, ObjectNode accion, int status) throws Exception {
+        ObjectNode body = json.createObjectNode();
+        body.set("action", accion);
+        return json.readTree(mockMvc.perform(post("/api/v1/games/sessions/{id}/actions", sesion.path("id").asText())
+                        .header("Authorization", "Bearer " + access)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().is(status)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void ahorcadoRevelaSinExponerSolucionesYAvanzaCincoPalabras() throws Exception {
+        JsonNode s = iniciarPalabras("HANGMAN");
+        assertFalse(s.path("activity").has("terms"));
+        assertEquals("_____", s.path("progress").path("revealedMask").asText());
+        assertEquals(6, s.path("progress").path("mistakesRemaining").asInt());
+        String[] palabras = {"ETICA", "DATOS", "PRIVACIDAD", "SEGURIDAD", "LICENCIA"};
+        for (int i = 0; i < palabras.length; i++) {
+            for (String letra : palabras[i].chars().mapToObj(c -> String.valueOf((char) c)).distinct().toList()) {
+                s = accion(s, json.createObjectNode().put("type", "LETTER_GUESS").put("puzzleId", "h" + i).put("letter", letra), 200);
+            }
+            assertEquals(palabras[i], s.path("progress").path("revealedMask").asText());
+            assertEquals(i, s.path("progress").path("completedItems").asInt());
+            s = accion(s, json.createObjectNode().put("type", "NEXT_WORD").put("puzzleId", "h" + i), 200);
+        }
+        assertEquals("COMPLETED", s.path("status").asText());
+        assertEquals(5, s.path("result").path("correctCount").asInt());
+        assertEquals(20, s.path("result").path("xpAwarded").asInt());
+        assertEquals(0, s.path("result").path("energySpent").asInt());
+    }
+
+    @Test
+    void ahorcadoNoDescuentaRepetidasYFallaTrasAgotarTodasLasPalabras() throws Exception {
+        JsonNode s = iniciarPalabras("HANGMAN");
+        accion(s, json.createObjectNode().put("type", "NEXT_WORD").put("puzzleId", "h0"), 422);
+        accion(s, json.createObjectNode().put("type", "LETTER_GUESS").put("puzzleId", "h1").put("letter", "A"), 422);
+        accion(s, json.createObjectNode().put("type", "LETTER_GUESS").put("puzzleId", "h0").put("letter", ""), 422);
+        for (int i = 0; i < 5; i++) {
+            ObjectNode fallo = json.createObjectNode().put("type", "LETTER_GUESS").put("puzzleId", "h" + i).put("letter", "B");
+            s = accion(s, fallo, 200);
+            s = accion(s, fallo, 200);
+            assertEquals(5, s.path("progress").path("mistakesRemaining").asInt());
+            for (String letra : List.of("F", "H", "J", "K", "M")) {
+                s = accion(s, json.createObjectNode().put("type", "LETTER_GUESS").put("puzzleId", "h" + i).put("letter", letra), 200);
+            }
+            assertEquals(0, s.path("progress").path("mistakesRemaining").asInt());
+            s = accion(s, json.createObjectNode().put("type", "NEXT_WORD").put("puzzleId", "h" + i), 200);
+        }
+        assertEquals("FAILED", s.path("status").asText());
+        assertEquals(0, s.path("result").path("xpAwarded").asInt());
+    }
+
+    @Test
+    void sopaExigeSeleccionRealYCompletaSeisPalabras() throws Exception {
+        JsonNode s = iniciarPalabras("WORD_SEARCH");
+        accion(s, json.createObjectNode().put("type", "WORD_FOUND").put("wordId", "w0"), 422);
+        ObjectNode falsa = json.createObjectNode().put("type", "WORD_FOUND").put("wordId", "w0");
+        falsa.putObject("start").put("row", 0).put("col", 0);
+        falsa.putObject("end").put("row", 0).put("col", 0);
+        accion(s, falsa, 422);
+        JsonNode cells = s.path("activity").path("cells");
+        for (JsonNode word : s.path("activity").path("targetWords")) {
+            ObjectNode seleccion = null;
+            String texto = word.path("word").asText();
+            for (int r = 0; r < cells.size() && seleccion == null; r++) {
+                for (int c = 0; c < cells.path(r).size() && seleccion == null; c++) {
+                    for (int dr = -1; dr <= 1 && seleccion == null; dr++) {
+                        for (int dc = -1; dc <= 1 && seleccion == null; dc++) {
+                            if (dr == 0 && dc == 0) continue;
+                            StringBuilder encontrado = new StringBuilder();
+                            for (int k = 0; k < texto.length(); k++) encontrado.append(cells.path(r + dr * k).path(c + dc * k).asText());
+                            if (!texto.equals(encontrado.toString())) continue;
+                            seleccion = json.createObjectNode().put("type", "WORD_FOUND").put("wordId", word.path("id").asText());
+                            seleccion.putObject("start").put("row", r).put("col", c);
+                            seleccion.putObject("end").put("row", r + dr * (texto.length() - 1)).put("col", c + dc * (texto.length() - 1));
+                        }
+                    }
+                }
+            }
+            assertTrue(seleccion != null);
+            s = accion(s, seleccion, 200);
+            if (!s.hasNonNull("result")) {
+                int completados = s.path("progress").path("completedItems").asInt();
+                s = accion(s, seleccion, 200);
+                assertEquals(completados, s.path("progress").path("completedItems").asInt());
+            }
+        }
+        assertEquals("COMPLETED", s.path("status").asText());
+        assertEquals(6, s.path("result").path("correctCount").asInt());
+        assertEquals(6, s.path("progress").path("foundSelections").size());
+    }
+
+    @Test
+    void sopaPuedeTerminarIncompletaSinRecompensa() throws Exception {
+        JsonNode s = iniciarPalabras("WORD_SEARCH");
+        s = accion(s, json.createObjectNode().put("type", "FINISH_WORD_SEARCH"), 200);
+        assertEquals("FAILED", s.path("status").asText());
+        assertEquals(0, s.path("result").path("xpAwarded").asInt());
+        assertEquals(0, s.path("result").path("energySpent").asInt());
+    }
+
+    @Test
+    void quizNoAceptaOpcionesInventadas() throws Exception {
+        UUID id = iniciar("quiz-opcion-invalida");
+        ObjectNode s = json.createObjectNode().put("id", id.toString());
+        accion(s, json.createObjectNode().put("type", "QUIZ_CHOICE").put("itemId", "q0").put("optionId", "inventada"), 422);
+        mockMvc.perform(get("/api/v1/games/sessions/{id}", id).header("Authorization", "Bearer " + access))
+                .andExpect(jsonPath("$.progress.completedItems").value(0));
+    }
+
     private void responder(UUID sesion, String clave, String itemId, String optionId) throws Exception {
         mockMvc.perform(post("/api/v1/games/sessions/{id}/actions", sesion)
                         .header("Authorization", "Bearer " + access)

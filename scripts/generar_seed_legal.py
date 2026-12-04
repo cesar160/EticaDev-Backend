@@ -14,7 +14,9 @@ import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-FUENTE = RAIZ.parent / "documentos_legales_plantilla.json"
+# Fuente DEMO controlada y versionada: el generador funciona desde un clon limpio.
+# Contiene marcadores [[...]] y ningún dato real; nunca se publica como PUBLICADO.
+FUENTE = RAIZ / "scripts" / "fuentes" / "documentos_legales_plantilla_demo.json"
 SALIDA = RAIZ / "scripts" / "seed-legal-demo.sql"
 IDS = {"terminos": "00000000-0000-4000-8000-000000000080",
        "privacidad": "00000000-0000-4000-8000-000000000090"}

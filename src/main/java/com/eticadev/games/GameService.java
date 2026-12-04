@@ -81,6 +81,9 @@ public class GameService {
         var variante = variants.obtener(ContextType.REPASO, juego, null, fuentes, items(juego));
         Instant ahora = clock.instant();
         JsonNode estado = estadoInicial(items(juego), juego);
+        if (juego == GameType.AHORCADO) {
+            prepararPalabra((ObjectNode) estado, leer(variante.publicContentJson(), JsonNode.class), 0);
+        }
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO sesiones_repaso (id, usuario_id, variante_id, tipo_juego, modo, nivel_id,
@@ -92,7 +95,7 @@ public class GameService {
                 OffsetDateTime.from(ahora.plus(java.time.Duration.ofMinutes(MINUTOS)).atOffset(ZoneOffset.UTC)),
                 escribir(estado));
         GameSession respuesta = new GameSession(id, request.gameType(), request.mode(), request.levelId(),
-                "ACTIVE", leer(variante.publicContentJson(), JsonNode.class), progreso(estado), null,
+                "ACTIVE", actividadPublica(leer(variante.publicContentJson(), JsonNode.class), juego), progreso(estado), null,
                 ahora, ahora.plus(java.time.Duration.ofMinutes(MINUTOS)));
         idem.guardar(usuarioId, "iniciar_juego", clave, carga, 201, escribir(respuesta));
         return respuesta;
@@ -148,7 +151,8 @@ public class GameService {
         JsonNode claves = leer((String) variante.get("claves"), JsonNode.class);
         aplicarAccion(juego, tipoAccion, accion, estado, publico, claves);
 
-        boolean terminado = estado.path("completedItems").asInt() >= estado.path("totalItems").asInt();
+        boolean terminado = estado.path("finished").asBoolean()
+                || estado.path("completedItems").asInt() >= estado.path("totalItems").asInt();
         int correctos = estado.path("correctas").asInt(0);
         boolean exito = terminado && correctos >= minimo(juego);
         String estadoFinal = !terminado ? "activa" : exito ? "completada" : "fallida";
@@ -243,6 +247,9 @@ public class GameService {
                 if (idx < 0) {
                     throw invalida();
                 }
+                if (indiceItem(publico.path("questions").get(idx).path("options"), accion.path("optionId").asText()) < 0) {
+                    throw invalida();
+                }
                 JsonNode respuestaClave = claves.path("answers");
                 String esperado = "";
                 if (respuestaClave.isArray() && respuestaClave.size() > idx) {
@@ -261,6 +268,10 @@ public class GameService {
                 }
             }
             case SOPA -> {
+                if ("FINISH_WORD_SEARCH".equals(tipo)) {
+                    mutable.put("finished", true);
+                    break;
+                }
                 if (!"WORD_FOUND".equals(tipo)) {
                     throw invalida();
                 }
@@ -276,35 +287,89 @@ public class GameService {
                 if (!valida) {
                     throw invalida();
                 }
+                validarSeleccion(publico, accion, wordId);
                 encontradas.add(wordId);
+                ObjectNode selecciones = mutable.with("foundSelections");
+                if (!selecciones.has(wordId)) {
+                    ObjectNode puntos = selecciones.putObject(wordId);
+                    puntos.set("start", accion.path("start"));
+                    puntos.set("end", accion.path("end"));
+                }
                 var array = mutable.putArray("foundWordIds");
                 encontradas.forEach(array::add);
                 mutable.put("completedItems", encontradas.size());
                 mutable.put("correctas", encontradas.size());
             }
             case AHORCADO -> {
-                if (!"LETTER_GUESS".equals(tipo)) {
+                int actual = estado.path("completedItems").asInt();
+                JsonNode puzzle = publico.path("puzzles").path(actual);
+                if (!puzzle.path("id").asText().equals(accion.path("puzzleId").asText())) {
                     throw invalida();
                 }
+                if ("NEXT_WORD".equals(tipo)) {
+                    if (!estado.path("wordFinished").asBoolean()) throw invalida();
+                    mutable.put("completedItems", actual + 1);
+                    if (actual + 1 < estado.path("totalItems").asInt()) prepararPalabra(mutable, publico, actual + 1);
+                    break;
+                }
+                if (!"LETTER_GUESS".equals(tipo) || estado.path("wordFinished").asBoolean()) throw invalida();
+                String letra = accion.path("letter").asText().toUpperCase(java.util.Locale.ROOT);
+                if (!letra.matches("[A-ZÑ]")) throw invalida();
                 Set<String> letras = new HashSet<>();
                 estado.path("guessedLetters").forEach(n -> letras.add(n.asText()));
-                letras.add(accion.path("letter").asText());
+                if (!letras.add(letra)) return;
                 ArrayNodeMock.setLetras(mutable, letras);
-                JsonNode terminos = claves.path("words");
-                if (!terminos.isEmpty()) {
-                    String palabra = terminos.get(0).path("word").asText(terminos.get(0).path("term").asText());
-                    boolean acierto = palabra.contains(accion.path("letter").asText().toUpperCase());
-                    if (!acierto) {
-                        mutable.put("mistakesRemaining", Math.max(0, mutable.path("mistakesRemaining").asInt(5) - 1));
-                    }
-                    mutable.put("correctas", acierto ? mutable.path("correctas").asInt(0) + 1 : mutable.path("correctas").asInt(0));
-                    mutable.put("completedItems", letras.size());
-                    if (letras.stream().allMatch(l -> palabra.contains(l.toUpperCase()))) {
-                        mutable.put("completedItems", mutable.path("totalItems").asInt());
-                    }
+                JsonNode termino = claves.path("words").path(actual);
+                String palabra = termino.path("word").asText(termino.path("term").asText()).toUpperCase(java.util.Locale.ROOT);
+                if (!palabra.contains(letra)) {
+                    mutable.put("mistakesRemaining", Math.max(0, mutable.path("mistakesRemaining").asInt() - 1));
                 }
+                StringBuilder mascara = new StringBuilder();
+                for (char c : palabra.toCharArray()) mascara.append(letras.contains(String.valueOf(c)) ? c : '_');
+                mutable.put("revealedMask", mascara.toString());
+                boolean resuelta = mascara.indexOf("_") < 0;
+                mutable.put("wordFinished", resuelta || mutable.path("mistakesRemaining").asInt() == 0);
+                if (resuelta) mutable.put("correctas", mutable.path("correctas").asInt() + 1);
             }
         }
+    }
+
+    private JsonNode actividadPublica(JsonNode contenido, GameType juego) {
+        ObjectNode copia = contenido.deepCopy();
+        if (juego == GameType.AHORCADO) copia.remove("terms");
+        copia.put("minCorrect", minimo(juego));
+        return copia;
+    }
+
+    private void prepararPalabra(ObjectNode estado, JsonNode publico, int indice) {
+        JsonNode puzzle = publico.path("puzzles").path(indice);
+        estado.put("currentItemId", puzzle.path("id").asText());
+        estado.put("revealedMask", "_".repeat(puzzle.path("wordLength").asInt()));
+        estado.put("mistakesRemaining", puzzle.path("maxMistakes").asInt(6));
+        estado.put("wordFinished", false);
+        estado.putArray("guessedLetters");
+    }
+
+    private void validarSeleccion(JsonNode publico, JsonNode accion, String wordId) {
+        JsonNode inicio = accion.path("start"), fin = accion.path("end");
+        for (JsonNode punto : List.of(inicio, fin)) {
+            if (!punto.path("row").isIntegralNumber() || !punto.path("col").isIntegralNumber()) throw invalida();
+        }
+        int r = inicio.path("row").asInt(), c = inicio.path("col").asInt();
+        int er = fin.path("row").asInt(), ec = fin.path("col").asInt();
+        JsonNode filas = publico.path("cells");
+        if (r < 0 || er < 0 || r >= filas.size() || er >= filas.size()
+                || c < 0 || ec < 0 || c >= filas.path(r).size() || ec >= filas.path(er).size()) throw invalida();
+        int dr = er - r, dc = ec - c;
+        if (dr != 0 && dc != 0 && Math.abs(dr) != Math.abs(dc)) throw invalida();
+        int largo = Math.max(Math.abs(dr), Math.abs(dc)) + 1;
+        StringBuilder seleccion = new StringBuilder();
+        for (int i = 0; i < largo; i++) {
+            seleccion.append(filas.path(r + i * Integer.signum(dr)).path(c + i * Integer.signum(dc)).asText());
+        }
+        JsonNode objetivo = publico.path("targetWords").get(indiceItem(publico.path("targetWords"), wordId));
+        String palabra = objetivo.path("word").asText();
+        if (!palabra.equals(seleccion.toString()) && !palabra.equals(seleccion.reverse().toString())) throw invalida();
     }
 
     private int otorgarXp(UUID usuarioId, GameType juego, Map<String, Object> sesion, Instant ahora) {
@@ -348,7 +413,9 @@ public class GameService {
         boolean terminado = estado.path("completedItems").asInt() >= estado.path("totalItems").asInt();
         return new GameProgress(estado.path("completedItems").asInt(), estado.path("totalItems").asInt(),
                 errores == null || errores.isNull() ? null : errores.asInt(),
-                null, letras, null, encontradas, respuestas);
+                estado.has("currentItemId") ? estado.path("currentItemId").asText() : null, letras,
+                estado.has("revealedMask") ? estado.path("revealedMask").asText() : null, encontradas, respuestas,
+                estado.path("foundSelections"));
     }
 
     private GameSession mapear(Map<String, Object> fila, String estadoDb) {
@@ -360,7 +427,7 @@ public class GameService {
         boolean nivel = "por_nivel".equals(fila.get("modo"));
         return new GameSession((UUID) fila.get("id"), apiJuego((String) fila.get("tipo_juego")),
                 nivel ? "LEVEL" : "GENERAL", (UUID) fila.get("nivel_id"), estadoApi(estadoDb),
-                leer((String) variante.get("contenido"), JsonNode.class), progreso(estado), resultado,
+                actividadPublica(leer((String) variante.get("contenido"), JsonNode.class), desdeDb((String) fila.get("tipo_juego"))), progreso(estado), resultado,
                 ((Timestamp) fila.get("fecha_creacion")).toInstant(),
                 ((Timestamp) fila.get("fecha_expiracion")).toInstant());
     }
@@ -383,7 +450,7 @@ public class GameService {
     }
 
     private int minimo(GameType juego) {
-        return juego == GameType.QUIZ ? 4 : 1;
+        return juego == GameType.SOPA ? 6 : 4;
     }
 
     private GameType juego(String valor) {

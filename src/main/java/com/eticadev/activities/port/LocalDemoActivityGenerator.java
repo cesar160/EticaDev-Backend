@@ -41,16 +41,18 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
         ObjectNode claves = json.createObjectNode();
         ArrayNode respuestas = claves.putArray("answers");
         for (int i = 0; i < request.itemCount(); i++) {
+            String afirmacion = primeraFrase(request, i);
             ObjectNode pregunta = preguntas.addObject();
             pregunta.put("id", "q" + i);
-            pregunta.put("prompt", "Pregunta de demostración " + (i + 1));
+            pregunta.put("prompt", "Según el contenido oficial: " + afirmacion + " ¿Es correcta?");
             ArrayNode opciones = pregunta.putArray("options");
-            opciones.addObject().put("id", "a").put("text", "Opción A");
-            opciones.addObject().put("id", "b").put("text", "Opción B");
-            respuestas.add(i % 2);
+            opciones.addObject().put("id", "a").put("text", "Sí, corresponde al contenido oficial.");
+            opciones.addObject().put("id", "b").put("text", "No, corresponde a otro tema.");
+            opciones.addObject().put("id", "c").put("text", "No se menciona en el material.");
+            respuestas.add(0);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
     }
 
     private GenerationDraft sopa(GenerationRequest request) {
@@ -69,11 +71,13 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             objetivos.add(item.deepCopy());
         }
         ArrayNode celdas = actividad.putArray("cells");
-        for (int fila = 0; fila < 8; fila++) {
+        var terms = PALABRAS.stream().limit(request.itemCount())
+                .map(p -> new com.eticadev.ai.validation.GeneratedActivityValidator.ValidatedTerm(p, "Concepto de ética en TI"))
+                .toList();
+        var board = new com.eticadev.ai.generator.WordGameBuilder().buildWordSearch(terms);
+        for (var fila : board.cells()) {
             ArrayNode filaNode = celdas.addArray();
-            for (int col = 0; col < 8; col++) {
-                filaNode.add(String.valueOf((char) ('A' + (fila + col) % 26)));
-            }
+            fila.forEach(filaNode::add);
         }
         actividad.put("requiredWords", request.itemCount());
         ObjectNode claves = json.createObjectNode();
@@ -82,7 +86,7 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             words.addObject().put("word", PALABRAS.get(i % PALABRAS.size()));
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
     }
 
     private GenerationDraft ahorcado(GenerationRequest request) {
@@ -104,12 +108,32 @@ public class LocalDemoActivityGenerator implements ActivityGenerationPort {
             puzzle.put("id", "h" + i);
             puzzle.put("hint", "Pista de demostración " + (i + 1));
             puzzle.put("wordLength", palabra.length());
-            puzzle.put("maxMistakes", 5);
+            puzzle.put("maxMistakes", 6);
             puzzles.add(puzzle);
             words.addObject().put("word", palabra);
         }
         return new GenerationDraft(actividad.toString(), conFuentes(claves, request),
-                request.contentVersionIds(), 1, "demo-local");
+                request.contentVersionIds(), request.schemaVersion(), "demo-local");
+    }
+
+    private String primeraFrase(GenerationRequest request, int indice) {
+        List<String> fragmentos = request.approvedEducationalContent();
+        if (fragmentos == null || fragmentos.isEmpty()) {
+            return "el contenido educativo aprobado no está disponible";
+        }
+        String texto = fragmentos.get(indice % fragmentos.size());
+        if (texto == null || texto.isBlank() || "null".equalsIgnoreCase(texto.trim())) {
+            return "el contenido educativo aprobado no está disponible";
+        }
+        texto = texto.trim().replaceAll("\\s+", " ");
+        int fin = texto.indexOf('.');
+        if (fin > 0) {
+            texto = texto.substring(0, fin + 1);
+        }
+        if (texto.length() > 180) {
+            texto = texto.substring(0, 177).trim() + "...";
+        }
+        return texto;
     }
 
     private String conFuentes(ObjectNode claves, GenerationRequest request) {

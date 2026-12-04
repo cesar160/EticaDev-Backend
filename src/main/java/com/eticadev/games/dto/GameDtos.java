@@ -24,7 +24,8 @@ public final class GameDtos {
 
     public record GameProgress(int completedItems, int totalItems, Integer mistakesRemaining,
                                String currentItemId, List<String> guessedLetters, String revealedMask,
-                               List<String> foundWordIds, java.util.Map<String, String> quizAnswers) {
+                                List<String> foundWordIds, java.util.Map<String, String> quizAnswers,
+                                JsonNode foundSelections) {
     }
 
     public record GameResult(boolean success, int correctCount, int totalItems, int xpAwarded,

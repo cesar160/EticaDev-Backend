@@ -6,6 +6,8 @@ import com.eticadev.evaluations.dto.EvaluationDtos.AssessmentSession;
 import com.eticadev.evaluations.dto.EvaluationDtos.AssessmentSubmission;
 import com.eticadev.evaluations.dto.EvaluationDtos.AttemptList;
 import com.eticadev.evaluations.dto.EvaluationDtos.AttemptSummary;
+import com.eticadev.evaluations.dto.EvaluationDtos.HangmanReveal;
+import com.eticadev.evaluations.dto.EvaluationDtos.HangmanRevealRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -59,6 +61,14 @@ public class EvaluationController {
                                    @RequestHeader("Idempotency-Key") String idempotencyKey) {
         return service.enviar(JwtSupport.userId(jwt), submission.assessmentToken(),
                 submission.answers(), idempotencyKey);
+    }
+
+    @Operation(operationId = "revealHangmanLetter")
+    @PostMapping("/evaluations/reveal")
+    public HangmanReveal revelar(@AuthenticationPrincipal Jwt jwt,
+                                 @RequestBody HangmanRevealRequest peticion) {
+        return service.revelar(JwtSupport.userId(jwt), peticion.assessmentToken(), peticion.itemId(),
+                peticion.guessedLetters());
     }
 
     @Operation(operationId = "listMyAttempts")

@@ -3,7 +3,7 @@ Tu objetivo es formular una evaluación de lección con reactivos de opción mú
 
 REGLAS OBLIGATORIAS:
 1. Genera exactamente {itemCount} preguntas únicas de opción múltiple.
-2. Cada pregunta debe tener exactamente 4 opciones distintas entre sí.
+2. Cada pregunta debe tener exactamente 4 opciones distintas entre sí. Las incorrectas deben ser respuestas plausibles y concretas, redactadas de forma variada y específica; no repitas plantillas genéricas como “Sí, corresponde al contenido oficial”, “No, corresponde a otro tema” ni “No se menciona en el material”. Cada opción debe poder evaluarse por separado.
 3. Indica `correctIndex` como entero del 0 al 3 correspondiente a la única respuesta inequívocamente correcta.
 4. Incluye `explanation` breve y fundamentada exclusivamente en el texto proporcionado.
 5. No formules preguntas capciosas, ambiguas ni repetidas.
