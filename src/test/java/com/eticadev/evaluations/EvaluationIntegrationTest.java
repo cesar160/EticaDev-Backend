@@ -251,6 +251,39 @@ class EvaluationIntegrationTest extends PostgresSpringBaseTest {
     }
 
     @Test
+    void reveladoAhorcadoAcompanaAlJugadorSinConsumirLaSesion() throws Exception {
+        String token = prepararLeccionTipo("prep-revelar-123456", "AHORCADO", "HANGMAN", 5);
+
+        String acierto = revelar(token, "h0", "E");
+        assertEquals("E____", json.readTree(acierto).path("revealedMask").asText());
+        assertEquals(6, json.readTree(acierto).path("mistakesRemaining").asInt());
+        assertFalse(json.readTree(acierto).path("finished").asBoolean());
+
+        String fallo = revelar(token, "h0", "E", "B");
+        assertEquals("E____", json.readTree(fallo).path("revealedMask").asText());
+        assertEquals(5, json.readTree(fallo).path("mistakesRemaining").asInt());
+
+        String completa = revelar(token, "h0", "E", "T", "I", "C", "A");
+        assertEquals("ETICA", json.readTree(completa).path("revealedMask").asText());
+        assertTrue(json.readTree(completa).path("finished").asBoolean());
+        assertTrue(json.readTree(completa).path("won").asBoolean());
+
+        // El revelado no consume la sesión: el envío oficial sigue disponible.
+        String envio = enviar(token, respuestasAhorcado(5, 5), "envio-revelar-123456");
+        assertTrue(envio.contains("\"passed\":true"));
+    }
+
+    @Test
+    void reveladoAhorcadoAgotaIntentosSinConsumirLaSesion() throws Exception {
+        String token = prepararLeccionTipo("prep-revelar-perder-123456", "AHORCADO", "HANGMAN", 5);
+
+        String perdida = revelar(token, "h0", "B", "D", "F", "G", "H", "J");
+        assertEquals(0, json.readTree(perdida).path("mistakesRemaining").asInt());
+        assertTrue(json.readTree(perdida).path("finished").asBoolean());
+        assertFalse(json.readTree(perdida).path("won").asBoolean());
+    }
+
+    @Test
     void respuestasDeOtroJuegoSeRechazan() throws Exception {
         String token = prepararLeccionTipo("prep-rechazo-123456", "SOPA", "WORD_SEARCH", 6);
         mockMvc.perform(post("/api/v1/evaluations/submit")
@@ -324,6 +357,19 @@ class EvaluationIntegrationTest extends PostgresSpringBaseTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"assessmentToken\":\"" + extraerToken(token)
                                 + "\",\"answers\":" + cuerpoRespuestas + "}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String revelar(String token, String itemId, String... letras) throws Exception {
+        ObjectNode cuerpo = json.createObjectNode();
+        cuerpo.put("assessmentToken", extraerToken(token));
+        cuerpo.put("itemId", itemId);
+        ArrayNode lista = cuerpo.putArray("guessedLetters");
+        for (String letra : letras) lista.add(letra);
+        return mockMvc.perform(post("/api/v1/evaluations/reveal")
+                        .header("Authorization", "Bearer " + access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo.toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
