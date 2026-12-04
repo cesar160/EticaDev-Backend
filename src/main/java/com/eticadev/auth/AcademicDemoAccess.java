@@ -11,15 +11,21 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
-/** Código introducido por el participante, exigido solo para el alta en academic-demo. */
+/**
+ * Código introducido por el participante, exigido solo para el alta en academic-demo.
+ *
+ * <p>Se puede desactivar con {@code eticadev.demo.require-access-code=false} (perfil
+ * {@code academic-demo}); en ese caso no se exige encabezado ni variable de entorno.</p>
+ */
 @Component
 public class AcademicDemoAccess {
     private final boolean activo;
     private final String codigo;
 
     public AcademicDemoAccess(Environment environment,
+                              @Value("${eticadev.demo.require-access-code:true}") boolean requerido,
                               @Value("${eticadev.demo.access-code:}") String codigo) {
-        this.activo = Arrays.asList(environment.getActiveProfiles()).contains("academic-demo");
+        this.activo = requerido && Arrays.asList(environment.getActiveProfiles()).contains("academic-demo");
         this.codigo = codigo;
     }
 

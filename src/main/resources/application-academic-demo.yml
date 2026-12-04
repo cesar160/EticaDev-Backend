@@ -9,3 +9,5 @@ eticadev:
     email-domains: example.com,example.net,example.org
     # Permite registrar cuentas con cualquier correo durante la demo (sin exigir dominios ficticios).
     restrict-email-domains: false
+    # No se exige código de acceso para el alta: la demo la usa directamente el profesorado.
+    require-access-code: false

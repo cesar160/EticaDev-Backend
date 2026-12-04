@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles(value = "academic-demo", inheritProfiles = false)
 @TestPropertySource(properties = {
+        "eticadev.demo.require-access-code=true",
         "eticadev.demo.access-code=codigo-sintetico-para-pruebas-123",
         "groq.api-key="
 })
