@@ -13,8 +13,8 @@ class AcademicDemoAccessTest {
         MockEnvironment demo = new MockEnvironment();
         demo.setActiveProfiles("academic-demo");
         assertThrows(IllegalStateException.class,
-                new AcademicDemoAccess(demo, "")::validarConfiguracion);
-        AcademicDemoAccess acceso = new AcademicDemoAccess(demo, "codigo-sintetico-para-pruebas-123");
+                new AcademicDemoAccess(demo, true, "")::validarConfiguracion);
+        AcademicDemoAccess acceso = new AcademicDemoAccess(demo, true, "codigo-sintetico-para-pruebas-123");
         acceso.validarConfiguracion();
         assertThrows(ApiException.class, () -> acceso.exigir(null));
         assertThrows(ApiException.class, () -> acceso.exigir("otro"));
@@ -22,10 +22,20 @@ class AcademicDemoAccessTest {
     }
 
     @Test
+    void codigoDesactivadoNoExigeNadaEnDemoRemota() {
+        MockEnvironment demo = new MockEnvironment();
+        demo.setActiveProfiles("academic-demo");
+        AcademicDemoAccess acceso = new AcademicDemoAccess(demo, false, "");
+        assertDoesNotThrow(acceso::validarConfiguracion);
+        assertDoesNotThrow(() -> acceso.exigir(null));
+        assertDoesNotThrow(() -> acceso.exigir("cualquier-cosa"));
+    }
+
+    @Test
     void registroNormalNoExigeCodigoDemo() {
         MockEnvironment prod = new MockEnvironment();
         prod.setActiveProfiles("prod");
-        AcademicDemoAccess acceso = new AcademicDemoAccess(prod, "");
+        AcademicDemoAccess acceso = new AcademicDemoAccess(prod, true, "");
         assertDoesNotThrow(acceso::validarConfiguracion);
         assertDoesNotThrow(() -> acceso.exigir(null));
     }
